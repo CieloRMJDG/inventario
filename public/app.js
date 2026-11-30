@@ -411,37 +411,68 @@ async function renderizarEditarArticulo(codigo) {
     <header class="introduccion-formulario">
       <p class="etiqueta-seccion">Inventario</p>
       <h1>Editar artículo</h1>
-      <p>Stock actual: <strong>${articulo.stock_actual}</strong>. El stock no se cambia desde aquí.</p>
+      <p>${escapar(articulo.nombre)} · <strong>${escapar(articulo.codigo)}</strong></p>
+      <p>Stock actual: <strong>${articulo.stock_actual}</strong>. Edita los datos a la izquierda y cambia las existencias con el formulario de la derecha.</p>
     </header>
-    ${formularioApi('/api/articulos', '/inventario', `
-      <input type="hidden" name="codigo_original" value="${escapar(articulo.codigo)}">
-      <label class="campo">Código<input name="codigo" maxlength="25" value="${escapar(articulo.codigo)}" required></label>
-      <label class="campo">Nombre<input name="nombre" maxlength="55" value="${escapar(articulo.nombre)}" required></label>
-      <label class="campo">Descripción <span class="campo-ayuda">Opcional, hasta 240 caracteres</span>
-        <textarea name="descripcion" maxlength="240" rows="3">${escapar(articulo.descripcion || '')}</textarea>
-      </label>
-      <label class="campo">Categoría
-        <select name="categoria" required>
-          <option value="">Selecciona una categoría</option>${opciones(categorias, articulo.categoria)}
-        </select>
-      </label>
-      <label class="campo">Tipo existente
-        <select name="tipo"><option value="">Selecciona un tipo</option>${opciones(tipos, articulo.tipo)}</select>
-      </label>
-      <details class="nuevo-tipo">
-        <summary class="boton boton-secundario">Crear un tipo nuevo</summary>
-        <label class="campo">Nombre del tipo
-          <input id="tipo-nuevo" name="tipo_nuevo" maxlength="30">
-          <span class="campo-ayuda">Hasta 30 caracteres.</span>
-        </label>
-      </details>
-      <label class="campo">Talla <span class="campo-ayuda">Opcional</span>
-        <input name="talla" maxlength="15" value="${escapar(articulo.talla || '')}">
-      </label>
-      <div class="acciones-formulario">
-        <button type="submit">Guardar cambios</button><a href="${enlace('/inventario')}">Volver a Artículos</a>
-      </div>
-    `, 'formulario-articulo', 'PUT')}
+    <div class="paneles-edicion">
+      <section class="tarjeta-formulario" aria-labelledby="titulo-editar">
+        <h2 id="titulo-editar">Editar artículo</h2>
+        ${formularioApi('/api/articulos', '/inventario', `
+          <input type="hidden" name="codigo_original" value="${escapar(articulo.codigo)}">
+          <label class="campo">Código<input name="codigo" maxlength="25" value="${escapar(articulo.codigo)}" required></label>
+          <label class="campo">Nombre<input name="nombre" maxlength="55" value="${escapar(articulo.nombre)}" required></label>
+          <label class="campo">Descripción <span class="campo-ayuda">Opcional, hasta 240 caracteres</span>
+            <textarea name="descripcion" maxlength="240" rows="3">${escapar(articulo.descripcion || '')}</textarea>
+          </label>
+          <label class="campo">Categoría
+            <select name="categoria" required>
+              <option value="">Selecciona una categoría</option>${opciones(categorias, articulo.categoria)}
+            </select>
+          </label>
+          <label class="campo">Tipo existente
+            <select name="tipo"><option value="">Selecciona un tipo</option>${opciones(tipos, articulo.tipo)}</select>
+          </label>
+          <details class="nuevo-tipo">
+            <summary class="boton boton-secundario">Crear un tipo nuevo</summary>
+            <label class="campo">Nombre del tipo
+              <input id="tipo-nuevo" name="tipo_nuevo" maxlength="30">
+              <span class="campo-ayuda">Hasta 30 caracteres.</span>
+            </label>
+          </details>
+          <label class="campo">Talla <span class="campo-ayuda">Opcional</span>
+            <input name="talla" maxlength="15" value="${escapar(articulo.talla || '')}">
+          </label>
+          <div class="acciones-formulario">
+            <button type="submit">Guardar cambios</button><a href="${enlace('/inventario')}">Volver a Artículos</a>
+          </div>
+        `, 'formulario-articulo en-tarjeta', 'PUT')}
+      </section>
+
+      <section class="tarjeta-formulario" aria-labelledby="titulo-mover">
+        <h2 id="titulo-mover">Mover stock</h2>
+        <p class="campo-ayuda">Stock actual: <strong>${articulo.stock_actual}</strong></p>
+        ${formularioApi('/api/movimientos', '/inventario', `
+          <input type="hidden" name="codigo" value="${escapar(articulo.codigo)}">
+          <input type="hidden" name="stock_esperado" value="${articulo.stock_actual}">
+          <label class="campo">Movimiento
+            <select name="tipo_movimiento" required>
+              <option value="">Selecciona un movimiento</option>
+              <option>Entrada</option><option>Salida</option><option>Ajuste</option>
+            </select>
+          </label>
+          <label class="campo">Cantidad
+            <input name="cantidad" type="number" min="0" step="1" required>
+          </label>
+          <p class="campo-ayuda">Para un ajuste, ingresa el total que contaste físicamente y escribe el motivo.</p>
+          <label class="campo">Motivo <span class="campo-ayuda">Obligatorio en ajustes</span>
+            <input name="motivo" maxlength="140">
+          </label>
+          <div class="acciones-formulario">
+            <button type="submit" class="boton-secundario">Guardar movimiento</button>
+          </div>
+        `, 'formulario-articulo en-tarjeta')}
+      </section>
+    </div>
   `);
   document.body.className = '';
 

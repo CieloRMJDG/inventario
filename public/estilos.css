@@ -79,6 +79,35 @@ h1 {
   color: var(--secundario);
 }
 
+.paneles-edicion {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr);
+  gap: 1.25rem;
+  align-items: start;
+  margin-top: 1.5rem;
+}
+
+.tarjeta-formulario {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: var(--coral-suave);
+  border: 1px solid var(--borde);
+  border-radius: 1rem;
+}
+
+.tarjeta-formulario h2 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+}
+
+.formulario-articulo.en-tarjeta {
+  grid-template-columns: 1fr;
+  max-width: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
 .etiqueta-seccion {
   margin: 0;
   color: var(--acento-oscuro);
@@ -322,6 +351,12 @@ tbody tr:hover {
   color: #8b2635;
   background: #fbecef;
   border-radius: .5rem;
+}
+
+@media (max-width: 52rem) {
+  .paneles-edicion {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 38rem) {

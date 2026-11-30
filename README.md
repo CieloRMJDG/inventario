@@ -28,10 +28,14 @@ Cada artículo puede tener una descripción opcional de hasta 240 caracteres. Se
 en la tabla del inventario y se puede crear o modificar desde los formularios
 **Nuevo artículo** y **Editar artículo**.
 
-En la tabla, el botón con un **lápiz** abre el formulario con código, nombre,
-descripción, categoría, tipo y talla. Los códigos se pueden corregir siempre que no
-repetan el de otro artículo. El stock **no** se cambia desde ese formulario; la
-interfaz ya no ofrece **Mover stock**.
+En la tabla, el botón con un **lápiz** abre una pantalla con **dos tarjetas juntas**:
+
+- **Editar artículo**: código, nombre, descripción, categoría, tipo y talla.
+- **Mover stock**: entrada, salida o ajuste con cantidad y motivo.
+
+Los códigos se pueden corregir siempre que no repitan el de otro artículo. El formulario
+de **Editar artículo** nunca modifica el stock; las existencias solo cambian desde la
+tarjeta de **Mover stock**, que registra el movimiento para conservar el historial.
 
 La columna `descripcion` se agrega automáticamente a una base existente al arrancar la
 API, sin borrar ni sobrescribir artículos.
