@@ -44,6 +44,27 @@ function fechaLocalColombia() {
   return new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+async function descargarRespaldo() {
+  const respuesta = await fetch(`${apiBase}/api/respaldo`, {
+    credentials: 'include'
+  });
+
+  if (!respuesta.ok) {
+    const contenido = await respuesta.json().catch(() => ({}));
+    throw new Error(contenido.error || 'No se pudo descargar el respaldo.');
+  }
+
+  const blob = await respuesta.blob();
+  const enlaceDescarga = URL.createObjectURL(blob);
+  const ancla = document.createElement('a');
+  ancla.href = enlaceDescarga;
+  ancla.download = `respaldo-inventario-${fechaLocalColombia()}.json`;
+  document.body.appendChild(ancla);
+  ancla.click();
+  ancla.remove();
+  setTimeout(() => URL.revokeObjectURL(enlaceDescarga), 1000);
+}
+
 async function descargarReporte(desde, hasta) {
   const consulta = new URLSearchParams({ desde, hasta });
   const respuesta = await fetch(`${apiBase}/api/reportes?${consulta}`, {
@@ -500,7 +521,7 @@ async function renderizarHistorial() {
   document.body.className = '';
 }
 
-async function renderizarReportes() {
+async function renderizarReportes(usuario) {
   const hoy = fechaLocalColombia();
 
   pagina('Reportes PDF', `
@@ -522,6 +543,13 @@ async function renderizarReportes() {
       </div>
     </form>
     <p id="estado-reporte" class="reporte-estado" role="status" aria-live="polite"></p>
+    ${usuario.perfil === 'administrador' ? `
+      <section class="seccion-administracion">
+        <h2>Copia de seguridad</h2>
+        <p>Descarga todos los artículos, usuarios y movimientos en un archivo JSON. Guárdalo en un lugar seguro.</p>
+        <button id="boton-respaldo" type="button" class="boton-secundario">Descargar respaldo</button>
+      </section>
+    ` : ''}
   `);
   document.body.className = '';
 }
@@ -564,7 +592,7 @@ async function iniciar() {
   } else if (ruta === '/inventario/historial') {
     await renderizarHistorial();
   } else if (ruta === '/reportes') {
-    renderizarReportes();
+    renderizarReportes(usuario);
   } else if (ruta === '/usuarios') {
     if (usuario.perfil !== 'administrador') {
       pagina('Acceso denegado', '<h1>Se requiere el perfil de administración.</h1>' + botonVolver());
@@ -608,6 +636,23 @@ app.addEventListener('submit', async evento => {
     boton.disabled = true;
     await descargarReporte(datos.desde, datos.hasta);
     estado.textContent = 'PDF descargado correctamente.';
+  } catch (error) {
+    estado.textContent = error.message;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+app.addEventListener('click', async evento => {
+  const boton = evento.target.closest('#boton-respaldo');
+  if (!boton) return;
+
+  const estado = document.querySelector('#estado-reporte');
+  try {
+    estado.textContent = 'Preparando respaldo...';
+    boton.disabled = true;
+    await descargarRespaldo();
+    estado.textContent = 'Respaldo descargado. Guárdalo en un lugar seguro.';
   } catch (error) {
     estado.textContent = error.message;
   } finally {

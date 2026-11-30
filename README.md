@@ -51,6 +51,26 @@ Las fechas son inclusivas y se interpretan en hora de Bogotá (UTC-5). El endpoi
 El rango máximo es de 5 años y el PDF está limitado a 10.000 movimientos para evitar
 archivos enormes; si se supera, acorta el periodo. El reporte no modifica ni borra datos.
 
+## Copia de seguridad
+
+El perfil `administrador` puede descargar un JSON con **todas** las categorías, tipos,
+artículos, usuarios (incluidos sus hashes de contraseña) y movimientos desde
+**Reportes PDF > Copia de seguridad**. No incluye sesiones, porque son temporales.
+
+El archivo se llama `respaldo-inventario-AAAA-MM-DD.json`. Guárdalo fuera de la
+computadora donde está el código, por ejemplo en tu Google Drive, OneDrive o un USB.
+
+Para restaurarlo en una base nueva o recovery:
+
+```sh
+node restaurar-respaldo.js respaldo-inventario-AAAA-MM-DD.json --confirmar
+```
+
+El restaurador **solo inserta filas que no existen** (respeta ids, códigos y usuarios),
+nunca borra ni sobrescribe. Sin `--confirmar` solo simula y no escribe nada. Si el
+destino es PostgreSQL, actualiza las secuencias para que los siguientes registros no
+repitan ids.
+
 ## Despliegue 100% en Vercel (plan gratuito)
 
 El frontend estático vive en `public/` y la API son funciones serverless en `api/`.

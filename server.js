@@ -19,6 +19,7 @@ import {
 import { guardarArticulo, editarArticulo, ErrorArticulo } from './articulos.js';
 import { registrarMovimiento, ErrorMovimiento } from './movimientos.js';
 import { generarReportePdf, ErrorReporte } from './reportes.js';
+import { generarRespaldo } from './respaldo.js';
 import { restaurarArticulos } from './restaurar-articulos.js';
 
 const host = '0.0.0.0';
@@ -240,6 +241,16 @@ export async function manejarSolicitud(solicitud, respuesta) {
       const nombreArchivo =
         `reporte-inventario-${url.searchParams.get('desde')}-a-${url.searchParams.get('hasta')}.pdf`;
       return responderPdf(respuesta, pdf, nombreArchivo);
+    }
+
+    if (solicitud.method === 'GET' && ruta === '/api/respaldo') {
+      if (!exigirAdministrador(usuario, respuesta)) return;
+      const fecha = new Date().toISOString().slice(0, 10);
+      respuesta.setHeader(
+        'Content-Disposition',
+        `attachment; filename="respaldo-inventario-${fecha}.json"`
+      );
+      return responderJson(respuesta, 200, await generarRespaldo());
     }
 
     if (solicitud.method === 'GET' && ruta === '/api/usuarios') {
