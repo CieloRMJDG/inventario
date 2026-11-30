@@ -249,6 +249,28 @@ button:hover,
   background: var(--acento-claro);
 }
 
+.boton-editar {
+  width: 2.5rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: .55rem;
+  color: var(--acento-oscuro);
+  background: var(--acento-claro);
+  border-color: var(--borde);
+  border-radius: .6rem;
+}
+
+.boton-editar:hover {
+  color: #fff;
+  background: var(--acento-oscuro);
+  border-color: transparent;
+}
+
+.boton-editar svg {
+  width: 100%;
+  height: 100%;
+}
+
 a {
   color: var(--acento);
   text-underline-offset: .18em;

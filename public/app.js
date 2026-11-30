@@ -7,6 +7,8 @@ function enlace(ruta) {
   return `#${ruta}`;
 }
 
+const iconoLapiz = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+
 const escapar = valor => String(valor ?? '').replace(/[&<>"']/g, caracter => ({
   '&': '&amp;',
   '<': '&lt;',
@@ -157,8 +159,10 @@ function renderizarArticulos(usuario, articulos) {
       <td>${articulo.stock_inicial}</td>
       <td>${articulo.stock_actual}</td>
       <td>
-        <a href="${enlace(`/inventario/editar?codigo=${encodeURIComponent(articulo.codigo)}`)}">Editar</a>
-        · <a href="${enlace(`/inventario/movimiento?codigo=${encodeURIComponent(articulo.codigo)}`)}">Mover stock</a>
+        <button type="button" class="boton-editar" data-editar="${escapar(articulo.codigo)}"
+          title="Editar ${escapar(articulo.nombre)}" aria-label="Editar ${escapar(articulo.nombre)}">
+          ${iconoLapiz}
+        </button>
       </td>
     </tr>
   `).join('');
@@ -192,7 +196,7 @@ function renderizarArticulos(usuario, articulos) {
           <th scope="col">Descripción</th><th scope="col">Categoría</th>
           <th scope="col">Tipo</th><th scope="col">Talla</th>
           <th scope="col">Stock inicial</th><th scope="col">Stock actual</th>
-          <th scope="col">Acción</th>
+          <th scope="col">Editar</th>
         </tr></thead>
         <tbody id="lista-articulos">
           ${filas || '<tr><td colspan="9">Aún no hay artículos registrados.</td></tr>'}
@@ -407,7 +411,7 @@ async function renderizarEditarArticulo(codigo) {
     <header class="introduccion-formulario">
       <p class="etiqueta-seccion">Inventario</p>
       <h1>Editar artículo</h1>
-      <p>Stock actual: <strong>${articulo.stock_actual}</strong>. Para cambiarlo usa “Mover stock”.</p>
+      <p>Stock actual: <strong>${articulo.stock_actual}</strong>. El stock no se cambia desde aquí.</p>
     </header>
     ${formularioApi('/api/articulos', '/inventario', `
       <input type="hidden" name="codigo_original" value="${escapar(articulo.codigo)}">
@@ -449,38 +453,6 @@ async function renderizarEditarArticulo(codigo) {
   tipoNuevo.addEventListener('input', () => {
     if (tipoNuevo.value.trim()) tipoExistente.value = '';
   });
-}
-
-async function renderizarMovimiento(codigo) {
-  const articulos = await api('/api/articulos');
-  const articulo = articulos.find(item => item.codigo === codigo);
-
-  if (!articulo) {
-    pagina('Artículo no encontrado', '<h1>No se encontró el artículo.</h1>' + botonVolver());
-    return;
-  }
-
-  pagina('Mover stock', `
-    <h1>Mover stock</h1>
-    <p>${escapar(articulo.nombre)} · ${escapar(articulo.codigo)}</p>
-    ${articulo.descripcion ? `<p>${escapar(articulo.descripcion)}</p>` : ''}
-    <p>Stock actual: <strong>${articulo.stock_actual}</strong></p>
-    ${formularioApi('/api/movimientos', '/inventario', `
-      <input type="hidden" name="codigo" value="${escapar(articulo.codigo)}">
-      <input type="hidden" name="stock_esperado" value="${articulo.stock_actual}">
-      <p><label>Movimiento
-        <select name="tipo_movimiento" required>
-          <option value="">Selecciona un movimiento</option>
-          <option>Entrada</option><option>Salida</option><option>Ajuste</option>
-        </select>
-      </label></p>
-      <p><label>Cantidad <input name="cantidad" type="number" min="0" step="1" required></label></p>
-      <p>Para un ajuste, ingresa el total que contaste físicamente y escribe el motivo.</p>
-      <p><label>Motivo <input name="motivo"></label></p>
-      <button type="submit">Guardar movimiento</button> <a href="${enlace('/inventario')}">Volver a Artículos</a>
-    `)}
-  `);
-  document.body.className = '';
 }
 
 async function renderizarHistorial() {
@@ -589,8 +561,6 @@ async function iniciar() {
     await renderizarNuevoArticulo();
   } else if (ruta === '/inventario/editar') {
     await renderizarEditarArticulo(consulta.get('codigo'));
-  } else if (ruta === '/inventario/movimiento') {
-    await renderizarMovimiento(consulta.get('codigo'));
   } else if (ruta === '/inventario/historial') {
     await renderizarHistorial();
   } else if (ruta === '/reportes') {
@@ -646,6 +616,14 @@ app.addEventListener('submit', async evento => {
 });
 
 app.addEventListener('click', async evento => {
+  const botonEditar = evento.target.closest('[data-editar]');
+  if (botonEditar) {
+    window.location.assign(
+      enlace(`/inventario/editar?codigo=${encodeURIComponent(botonEditar.dataset.editar)}`)
+    );
+    return;
+  }
+
   const boton = evento.target.closest('#boton-respaldo');
   if (!boton) return;
 

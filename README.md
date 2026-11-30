@@ -25,13 +25,13 @@ node crear-usuario.js usuario "Nombre de la persona"
 ## Artículos: descripción y edición
 
 Cada artículo puede tener una descripción opcional de hasta 240 caracteres. Se muestra
-en la tabla del inventario, en la pantalla de movimientos y se puede crear o modificar
-desde los formularios **Nuevo artículo** y **Editar artículo**.
+en la tabla del inventario y se puede crear o modificar desde los formularios
+**Nuevo artículo** y **Editar artículo**.
 
-En la tabla, el enlace **Editar** abre el formulario con código, nombre, descripción,
-categoría, tipo y talla. Los códigos se pueden corregir siempre que no repitan el de
-otro artículo. El stock **no** se cambia desde ese formulario: se ajusta con
-**Mover stock** para conservar el historial de movimientos.
+En la tabla, el botón con un **lápiz** abre el formulario con código, nombre,
+descripción, categoría, tipo y talla. Los códigos se pueden corregir siempre que no
+repetan el de otro artículo. El stock **no** se cambia desde ese formulario; la
+interfaz ya no ofrece **Mover stock**.
 
 La columna `descripcion` se agrega automáticamente a una base existente al arrancar la
 API, sin borrar ni sobrescribir artículos.

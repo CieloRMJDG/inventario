@@ -129,7 +129,7 @@ export async function editarArticulo(datos) {
 
     const { categoriaId, tipoId } = await resolverCategoriaYTipo(transaccion, campos);
 
-    // El stock no se edita aquí: se controla con movimientos para conservar el historial.
+    // El stock no se edita aquí: corregir datos del artículo nunca altera existencias.
     await transaccion.run(`
       UPDATE articulos
       SET codigo = ?, nombre = ?, descripcion = ?, categoria_id = ?, tipo_id = ?, talla = ?
