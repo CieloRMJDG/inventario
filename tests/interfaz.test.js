@@ -22,3 +22,18 @@ test('la tabla abre editar y esa pantalla muestra editar y mover stock juntos', 
   assert.doesNotMatch(app, /renderizarMovimiento/);
   assert.doesNotMatch(app, /\/inventario\/movimiento/);
 });
+
+test('el alta de artículos es rápida y avisa de códigos repetidos', () => {
+  assert.match(app, /id="codigo-articulo"/);
+  assert.match(app, /id="codigo-estado"/);
+  assert.match(app, /codigosExistentes/);
+  assert.match(app, /setCustomValidity/);
+  assert.match(app, /Guardar y agregar otro/);
+  assert.match(app, /sessionStorage/);
+  assert.match(app, /campoCodigo\.focus\(\)/);
+  assert.match(app, /detalle-opcional/);
+  assert.match(app, /sugerencias-tipos/);
+
+  assert.match(estilos, /\.estado-formulario\s*\{/);
+  assert.match(estilos, /#codigo-estado\[data-duplicado="true"\]/);
+});

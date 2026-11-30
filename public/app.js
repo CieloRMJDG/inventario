@@ -176,7 +176,7 @@ function renderizarArticulos(usuario, articulos) {
       ${formularioApi('/api/session', '/', '<button class="boton-secundario" type="submit">Cerrar sesión</button>', '', 'DELETE')}
     </div>
     <nav class="acciones" aria-label="Acciones del inventario">
-      <a class="boton" href="${enlace('/inventario/nuevo')}">+ Nuevo artículo</a>
+      <a class="boton" href="${enlace('/inventario/nuevo')}">+ Agregar artículo</a>
       <a class="boton boton-secundario" href="${enlace('/inventario/historial')}">Historial</a>
       <a class="boton boton-secundario" href="${enlace('/reportes')}">Reportes PDF</a>
       ${usuario.perfil === 'administrador'
@@ -336,59 +336,189 @@ async function renderizarUsuarios(consulta) {
 }
 
 async function renderizarNuevoArticulo() {
-  const { categorias, tipos } = await api('/api/opciones-articulos');
-  const opciones = filas => filas
-    .map(fila => `<option>${escapar(fila.nombre)}</option>`)
+  const [articulos, { categorias, tipos }] = await Promise.all([
+    api('/api/articulos'),
+    api('/api/opciones-articulos')
+  ]);
+
+  const codigosExistentes = new Map(
+    articulos.map(articulo => [articulo.codigo.trim().toUpperCase(), articulo])
+  );
+
+  const leerPreferencia = clave => {
+    try { return sessionStorage.getItem(clave) || ''; } catch { return ''; }
+  };
+  const guardarPreferencia = (clave, valor) => {
+    try { sessionStorage.setItem(clave, valor); } catch { /* Sin almacenamiento, sigue funcionando. */ }
+  };
+
+  const categoriaRecordada = leerPreferencia('inventario.categoria');
+  const tipoRecordado = leerPreferencia('inventario.tipo');
+
+  const opciones = (filas, seleccionada) => filas
+    .map(fila => `<option${fila.nombre === seleccionada ? ' selected' : ''}>${escapar(fila.nombre)}</option>`)
+    .join('');
+  const sugerenciasTipos = tipos
+    .map(fila => `<option value="${escapar(fila.nombre)}"></option>`)
     .join('');
 
-  pagina('Nuevo artículo', `
+  pagina('Agregar artículo', `
     <header class="introduccion-formulario">
       <p class="etiqueta-seccion">Inventario</p>
-      <h1>Nuevo artículo</h1>
-      <p>Completa los datos para agregar una pieza al inventario.</p>
+      <h1>Agregar artículo</h1>
+      <p>Escribe el código y la cantidad. Los datos opcionales van al final.</p>
     </header>
+    <p id="estado-nuevo" class="estado-formulario" role="status" aria-live="polite"></p>
     ${formularioApi('/api/articulos', '/inventario', `
-      <label class="campo">Código<input name="codigo" maxlength="25" required></label>
-      <label class="campo">Nombre<input name="nombre" maxlength="55" required></label>
-      <label class="campo">Descripción <span class="campo-ayuda">Opcional, hasta 240 caracteres</span>
-        <textarea name="descripcion" maxlength="240" rows="3"></textarea>
+      <label class="campo">Código
+        <input id="codigo-articulo" name="codigo" maxlength="25" autocomplete="off"
+          autocapitalize="characters" spellcheck="false" placeholder="Ej. MKCO-CAM-01" required>
+        <span id="codigo-estado" class="campo-ayuda" role="status" aria-live="polite"></span>
+      </label>
+      <label class="campo">Nombre
+        <input name="nombre" maxlength="55" autocomplete="off" placeholder="Ej. Camiseta Stake talla M" required>
+      </label>
+      <label class="campo">Cantidad que hay ahora
+        <input name="stock_inicial" type="number" min="0" step="1" value="0" required>
+        <span class="campo-ayuda">Se guarda como stock inicial y stock actual.</span>
       </label>
       <label class="campo">Categoría
         <select name="categoria" required>
-          <option value="">Selecciona una categoría</option>${opciones(categorias)}
+          <option value="">Selecciona una categoría</option>${opciones(categorias, categoriaRecordada)}
         </select>
       </label>
-      <label class="campo">Tipo existente
-        <select name="tipo"><option value="">Selecciona un tipo</option>${opciones(tipos)}</select>
+      <label class="campo">Tipo
+        <select name="tipo"><option value="">Selecciona un tipo</option>${opciones(tipos, tipoRecordado)}</select>
       </label>
       <details class="nuevo-tipo">
-        <summary class="boton boton-secundario">Crear un tipo nuevo</summary>
-        <label class="campo">Nombre del tipo
-          <input id="tipo-nuevo" name="tipo_nuevo" maxlength="30">
-          <span class="campo-ayuda">Hasta 30 caracteres.</span>
+        <summary class="boton boton-secundario">El tipo no aparece en la lista</summary>
+        <label class="campo">Escribe el tipo nuevo
+          <input id="tipo-nuevo" name="tipo_nuevo" maxlength="30" list="sugerencias-tipos" autocomplete="off">
+          <span class="campo-ayuda">Hasta 30 caracteres. Si ya existe, elígelo de la lista.</span>
         </label>
+        <datalist id="sugerencias-tipos">${sugerenciasTipos}</datalist>
       </details>
       <label class="campo">Talla <span class="campo-ayuda">Opcional</span>
-        <input name="talla" maxlength="15">
+        <input name="talla" maxlength="15" autocomplete="off">
       </label>
-      <label class="campo">Stock inicial
-        <input name="stock_inicial" type="number" min="0" step="1" value="0" required>
-      </label>
+      <details class="detalle-opcional">
+        <summary>Agregar descripción (opcional)</summary>
+        <label class="campo">Descripción <span class="campo-ayuda">Hasta 240 caracteres</span>
+          <textarea name="descripcion" maxlength="240" rows="3"></textarea>
+        </label>
+      </details>
       <div class="acciones-formulario">
-        <button type="submit">Guardar artículo</button><a href="${enlace('/inventario')}">Volver a Artículos</a>
+        <button type="submit">Guardar artículo</button>
+        <button type="submit" name="accion" value="otro" class="boton-secundario">Guardar y agregar otro</button>
+        <a href="${enlace('/inventario')}">Volver a Artículos</a>
       </div>
     `, 'formulario-articulo')}
   `);
   document.body.className = '';
 
+  const formulario = document.querySelector('form[data-api="/api/articulos"]');
+  const campoCodigo = document.querySelector('#codigo-articulo');
+  const estadoCodigo = document.querySelector('#codigo-estado');
+  const estado = document.querySelector('#estado-nuevo');
   const tipoExistente = document.querySelector('[name="tipo"]');
-  const tipoNuevo = document.querySelector('[name="tipo_nuevo"]');
+  const tipoNuevo = document.querySelector('#tipo-nuevo');
+
+  function normalizarCodigo() {
+    campoCodigo.value = campoCodigo.value.trim().toUpperCase();
+  }
+
+  function verificarCodigo() {
+    const codigo = campoCodigo.value.trim().toUpperCase();
+    const existente = codigosExistentes.get(codigo);
+
+    if (!codigo) {
+      estadoCodigo.textContent = '';
+      campoCodigo.setCustomValidity('');
+      return;
+    }
+
+    if (existente) {
+      estadoCodigo.innerHTML = `Ya existe: <a href="${enlace(`/inventario/editar?codigo=${encodeURIComponent(existente.codigo)}`)}">${escapar(existente.nombre)}</a>. Ábrelo para editarlo.`;
+      estadoCodigo.dataset.duplicado = 'true';
+      campoCodigo.setCustomValidity('Ese código ya existe. Abre el artículo para editarlo.');
+      return;
+    }
+
+    estadoCodigo.textContent = 'Código disponible.';
+    delete estadoCodigo.dataset.duplicado;
+    campoCodigo.setCustomValidity('');
+  }
+
+  function recordarSeleccion() {
+    const categoria = formulario.elements.categoria.value;
+    const tipo = tipoNuevo.value.trim() || tipoExistente.value;
+    if (categoria) guardarPreferencia('inventario.categoria', categoria);
+    if (tipo) guardarPreferencia('inventario.tipo', tipo);
+    return { categoria, tipo };
+  }
+
+  function aplicarSeleccion(categoria, tipo) {
+    formulario.elements.categoria.value = categoria || '';
+    const opcion = [...tipoExistente.options].find(item => item.value === tipo);
+    if (opcion) {
+      tipoExistente.value = tipo;
+      tipoNuevo.value = '';
+    } else {
+      tipoExistente.value = '';
+      tipoNuevo.value = tipo || '';
+    }
+  }
+
+  campoCodigo.addEventListener('input', verificarCodigo);
+  campoCodigo.addEventListener('blur', () => {
+    normalizarCodigo();
+    verificarCodigo();
+  });
+
   tipoExistente.addEventListener('change', () => {
     if (tipoExistente.value) tipoNuevo.value = '';
   });
   tipoNuevo.addEventListener('input', () => {
     if (tipoNuevo.value.trim()) tipoExistente.value = '';
   });
+
+  formulario.addEventListener('submit', async evento => {
+    normalizarCodigo();
+    const seleccion = recordarSeleccion();
+
+    if (evento.submitter?.value !== 'otro') return;
+
+    evento.preventDefault();
+    evento.stopPropagation();
+    verificarCodigo();
+    if (!formulario.reportValidity()) return;
+
+    const datos = Object.fromEntries(new FormData(formulario).entries());
+    const botones = formulario.querySelectorAll('button[type="submit"]');
+
+    try {
+      estado.textContent = 'Guardando...';
+      botones.forEach(boton => { boton.disabled = true; });
+      await enviarFormulario('/api/articulos', datos, 'POST');
+
+      codigosExistentes.set(datos.codigo.toUpperCase(), {
+        codigo: datos.codigo,
+        nombre: datos.nombre
+      });
+      estado.textContent = `${datos.nombre} guardado. Puedes agregar otro.`;
+      formulario.reset();
+      aplicarSeleccion(seleccion.categoria, seleccion.tipo);
+      verificarCodigo();
+      campoCodigo.focus();
+    } catch (error) {
+      estado.textContent = error.message;
+    } finally {
+      botones.forEach(boton => { boton.disabled = false; });
+    }
+  });
+
+  verificarCodigo();
+  campoCodigo.focus();
 }
 
 async function renderizarEditarArticulo(codigo) {

@@ -22,11 +22,21 @@ Las cuentas creadas sin indicar un perfil usan `inventario`:
 node crear-usuario.js usuario "Nombre de la persona"
 ```
 
-## Artículos: descripción y edición
+## Artículos: alta rápida, descripción y edición
+
+El botón **+ Agregar artículo** abre un formulario pensado para quien está contando
+físicamente el inventario:
+
+- El cursor queda en **Código** al entrar y el código se normaliza en mayúsculas.
+- Si el código ya existe, aparece un aviso inmediato con enlace al artículo para editarlo.
+- **Cantidad que hay ahora** se pide antes que los datos opcionales.
+- La **categoría** y el **tipo** del último artículo se recuerdan para el siguiente.
+- **Guardar y agregar otro** guarda y limpia el formulario sin volver al listado.
+- La descripción va plegada al final y el tipo nuevo sugiere los tipos ya creados.
 
 Cada artículo puede tener una descripción opcional de hasta 240 caracteres. Se muestra
 en la tabla del inventario y se puede crear o modificar desde los formularios
-**Nuevo artículo** y **Editar artículo**.
+**Agregar artículo** y **Editar artículo**.
 
 En la tabla, el botón con un **lápiz** abre una pantalla con **dos tarjetas juntas**:
 
