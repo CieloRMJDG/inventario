@@ -56,3 +56,17 @@ test('las vistas secundarias tienen flecha al panel principal y el panel no', ()
   assert.doesNotMatch(app, /botonVolver/);
   assert.doesNotMatch(app, /Volver a Artículos/);
 });
+
+test('el panel principal muestra cantidades por categoría y su gráfica al lado', () => {
+  assert.match(app, /function contarPorCategoria/);
+  assert.match(app, /function graficoPorCategoria/);
+  assert.match(app, /class="panel-resumen"/);
+  assert.match(app, /class="lista-categorias"/);
+  assert.match(app, /class="grafica-donut"/);
+  assert.match(app, /stroke-dasharray/);
+  assert.match(app, /resumenPorCategoria\(articulos\)/);
+
+  assert.match(estilos, /\.panel-resumen\s*\{/);
+  assert.match(estilos, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
+  assert.match(estilos, /\.grafica-donut\s*\{/);
+});

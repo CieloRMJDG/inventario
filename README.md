@@ -29,6 +29,14 @@ que lleva al listado de artículos. Reemplaza los antiguos enlaces “Volver a A
 que aparecían en cada formulario. La flecha no aparece en el panel principal ni en la
 pantalla de ingreso.
 
+## Panel principal
+
+El inicio muestra, sobre la tabla de artículos, un resumen con la **cantidad de
+productos por categoría** a la izquierda y su **gráfica de distribución** a la derecha.
+El gráfico se
+calcula con los artículos existentes y no modifica ni borra datos. En pantallas
+pequeñas las dos tarjetas se acomodan una debajo de la otra.
+
 ## Artículos: alta rápida, descripción y edición
 
 El botón **+ Agregar artículo** abre un formulario pensado para quien está contando

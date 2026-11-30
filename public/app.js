@@ -143,6 +143,93 @@ function renderizarIngreso() {
   document.body.className = 'pagina-ingreso';
 }
 
+const coloresGrafica = [
+  '#e96657', '#f2a65a', '#4c9f9b', '#7b6cb5', '#5b8dd9', '#c96a9c', '#8aa75f'
+];
+
+function contarPorCategoria(articulos) {
+  const conteos = new Map();
+  for (const articulo of articulos) {
+    const categoria = articulo.categoria || 'Sin categoría';
+    conteos.set(categoria, (conteos.get(categoria) || 0) + 1);
+  }
+  return [...conteos.entries()]
+    .map(([categoria, cantidad]) => ({ categoria, cantidad }))
+    .sort((a, b) => b.cantidad - a.cantidad);
+}
+
+function graficoPorCategoria(conteos) {
+  const total = conteos.reduce((suma, fila) => suma + fila.cantidad, 0);
+  if (!total) {
+    return '<p class="campo-ayuda">Aún no hay artículos para graficar.</p>';
+  }
+
+  const radio = 54;
+  const circunferencia = 2 * Math.PI * radio;
+  let acumulado = 0;
+
+  const segmentos = conteos.map((fila, indice) => {
+    const longitud = (fila.cantidad / total) * circunferencia;
+    const inicio = acumulado;
+    acumulado += longitud;
+    const color = coloresGrafica[indice % coloresGrafica.length];
+
+    return `<circle cx="70" cy="70" r="${radio}" fill="none"
+      stroke="${color}" stroke-width="18"
+      stroke-dasharray="${longitud.toFixed(2)} ${(circunferencia - longitud).toFixed(2)}"
+      stroke-dashoffset="${(-inicio).toFixed(2)}"
+      transform="rotate(-90 70 70)"></circle>`;
+  }).join('');
+
+  const descripcion = conteos
+    .map(fila => `${fila.categoria}: ${fila.cantidad}`)
+    .join(', ');
+
+  return `
+    <div class="grafica-donut" role="img" aria-label="Distribución de artículos. ${escapar(descripcion)}">
+      <svg viewBox="0 0 140 140" aria-hidden="true">
+        <circle cx="70" cy="70" r="${radio}" fill="none" stroke="#f1e7e0" stroke-width="18"></circle>
+        ${segmentos}
+      </svg>
+      <div class="grafica-centro">
+        <strong>${total}</strong>
+        <span>artículos</span>
+      </div>
+    </div>
+  `;
+}
+
+function resumenPorCategoria(articulos) {
+  const conteos = contarPorCategoria(articulos);
+  const total = conteos.reduce((suma, fila) => suma + fila.cantidad, 0);
+
+  const filas = conteos.map((fila, indice) => {
+    const color = coloresGrafica[indice % coloresGrafica.length];
+    const porcentaje = total ? Math.round((fila.cantidad / total) * 100) : 0;
+    return `
+      <li>
+        <span class="punto-categoria" style="background:${color}"></span>
+        <span class="nombre-categoria">${escapar(fila.categoria)}</span>
+        <strong>${fila.cantidad}</strong>
+        <span class="porcentaje">${porcentaje}%</span>
+      </li>
+    `;
+  }).join('');
+
+  return `
+    <section class="panel-resumen" aria-label="Resumen del inventario por categoría">
+      <div class="tarjeta-resumen">
+        <h2>Cantidad por categoría</h2>
+        ${total ? `<ul class="lista-categorias">${filas}</ul>` : '<p class="campo-ayuda">Aún no hay artículos registrados.</p>'}
+      </div>
+      <div class="tarjeta-resumen tarjeta-grafica">
+        <h2>Distribución</h2>
+        ${graficoPorCategoria(conteos)}
+      </div>
+    </section>
+  `;
+}
+
 function renderizarArticulos(usuario, articulos) {
   const filas = articulos.map(articulo => `
     <tr class="fila-articulo" data-busqueda="${escapar([
@@ -188,6 +275,7 @@ function renderizarArticulos(usuario, articulos) {
         ? `<a class="boton boton-secundario" href="${enlace('/usuarios')}">Administrar usuarios</a>`
         : ''}
     </nav>
+    ${resumenPorCategoria(articulos)}
     <div class="busqueda-articulos" role="search">
       <label for="buscar-articulos">Buscar artículos
         <input id="buscar-articulos" type="search" placeholder="Nombre, código, descripción, categoría o tipo" autocomplete="off">

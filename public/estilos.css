@@ -268,6 +268,99 @@ h1 {
   margin: 1.25rem 0;
 }
 
+.panel-resumen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  margin: 1.25rem 0 1.75rem;
+}
+
+.tarjeta-resumen {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: linear-gradient(155deg, var(--coral-suave), var(--superficie));
+  border: 1px solid var(--borde);
+  border-radius: 1rem;
+}
+
+.tarjeta-resumen h2 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+}
+
+.lista-categorias {
+  display: grid;
+  gap: .7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-categorias li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .6rem;
+}
+
+.punto-categoria {
+  width: .75rem;
+  height: .75rem;
+  border-radius: 50%;
+}
+
+.nombre-categoria {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.lista-categorias strong {
+  font-size: 1.05rem;
+}
+
+.porcentaje {
+  min-width: 2.5rem;
+  color: var(--secundario);
+  font-size: .85rem;
+  text-align: right;
+}
+
+.tarjeta-grafica {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.grafica-donut {
+  position: relative;
+  width: min(100%, 13rem);
+  aspect-ratio: 1;
+}
+
+.grafica-donut svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.grafica-centro {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.grafica-centro strong {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.grafica-centro span {
+  color: var(--secundario);
+  font-size: .8rem;
+}
+
 .busqueda-articulos {
   display: flex;
   align-items: end;
@@ -415,7 +508,8 @@ tbody tr:hover {
 }
 
 @media (max-width: 52rem) {
-  .paneles-edicion {
+  .paneles-edicion,
+  .panel-resumen {
     grid-template-columns: 1fr;
   }
 }
