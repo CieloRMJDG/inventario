@@ -408,8 +408,7 @@ async function renderizarNuevoArticulo() {
         </label>
       </details>
       <div class="acciones-formulario">
-        <button type="submit">Guardar artículo</button>
-        <button type="submit" name="accion" value="otro" class="boton-secundario">Guardar y agregar otro</button>
+        <button type="submit" name="accion" value="otro">Guardar y agregar otro</button>
         <a href="${enlace('/inventario')}">Volver a Artículos</a>
       </div>
     `, 'formulario-articulo')}
@@ -483,16 +482,13 @@ async function renderizarNuevoArticulo() {
   });
 
   formulario.addEventListener('submit', async evento => {
-    normalizarCodigo();
-    const seleccion = recordarSeleccion();
-
-    if (evento.submitter?.value !== 'otro') return;
-
     evento.preventDefault();
     evento.stopPropagation();
+    normalizarCodigo();
     verificarCodigo();
     if (!formulario.reportValidity()) return;
 
+    const seleccion = recordarSeleccion();
     const datos = Object.fromEntries(new FormData(formulario).entries());
     const botones = formulario.querySelectorAll('button[type="submit"]');
 

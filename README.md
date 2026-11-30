@@ -31,7 +31,8 @@ físicamente el inventario:
 - Si el código ya existe, aparece un aviso inmediato con enlace al artículo para editarlo.
 - **Cantidad que hay ahora** se pide antes que los datos opcionales.
 - La **categoría** y el **tipo** del último artículo se recuerdan para el siguiente.
-- **Guardar y agregar otro** guarda y limpia el formulario sin volver al listado.
+- El único botón es **Guardar y agregar otro**: guarda, limpia el formulario y lo deja
+  listo para el siguiente. Para salir, usa **Volver a Artículos**.
 - La descripción va plegada al final y el tipo nuevo sugiere los tipos ya creados.
 
 Cada artículo puede tener una descripción opcional de hasta 240 caracteres. Se muestra

@@ -29,6 +29,9 @@ test('el alta de artículos es rápida y avisa de códigos repetidos', () => {
   assert.match(app, /codigosExistentes/);
   assert.match(app, /setCustomValidity/);
   assert.match(app, /Guardar y agregar otro/);
+  assert.match(app, /<button type="submit" name="accion" value="otro">/);
+  assert.doesNotMatch(app, />Guardar artículo</);
+  assert.doesNotMatch(app, /evento\.submitter/);
   assert.match(app, /sessionStorage/);
   assert.match(app, /campoCodigo\.focus\(\)/);
   assert.match(app, /detalle-opcional/);
