@@ -543,13 +543,15 @@ async function renderizarReportes(usuario) {
       </div>
     </form>
     <p id="estado-reporte" class="reporte-estado" role="status" aria-live="polite"></p>
-    ${usuario.perfil === 'administrador' ? `
-      <section class="seccion-administracion">
-        <h2>Copia de seguridad</h2>
+    <section class="seccion-administracion">
+      <h2>Copia de seguridad</h2>
+      ${usuario.perfil === 'administrador' ? `
         <p>Descarga todos los artículos, usuarios y movimientos en un archivo JSON. Guárdalo en un lugar seguro.</p>
         <button id="boton-respaldo" type="button" class="boton-secundario">Descargar respaldo</button>
-      </section>
-    ` : ''}
+      ` : `
+        <p>Esta opción solo está disponible para administradores. Inicia sesión con una cuenta administradora para descargar el respaldo.</p>
+      `}
+    </section>
   `);
   document.body.className = '';
 }
