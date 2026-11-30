@@ -41,9 +41,9 @@ class ErrorSolicitud extends Error {
   }
 }
 
-function responderJson(respuesta, estado, contenido) {
+function responderJson(respuesta, estado, contenido, bonito = false) {
   respuesta.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8' });
-  respuesta.end(JSON.stringify(contenido));
+  respuesta.end(JSON.stringify(contenido, null, bonito ? 2 : 0));
 }
 
 function responderPdf(respuesta, pdf, nombreArchivo) {
@@ -250,7 +250,7 @@ export async function manejarSolicitud(solicitud, respuesta) {
         'Content-Disposition',
         `attachment; filename="respaldo-inventario-${fecha}.json"`
       );
-      return responderJson(respuesta, 200, await generarRespaldo());
+      return responderJson(respuesta, 200, await generarRespaldo(), true);
     }
 
     if (solicitud.method === 'GET' && ruta === '/api/usuarios') {
