@@ -41,15 +41,17 @@ test('el alta de artículos es rápida y avisa de códigos repetidos', () => {
   assert.match(estilos, /#codigo-estado\[data-duplicado="true"\]/);
 });
 
-test('todas las vistas tienen una flecha al panel principal', () => {
+test('las vistas secundarias tienen flecha al panel principal y el panel no', () => {
   assert.match(app, /const iconoFlecha =/);
   assert.match(app, /class="barra-navegacion"/);
   assert.match(app, /class="boton-panel"/);
   assert.match(app, /Ir al panel principal/);
+  assert.match(app, /document\.body\.className = 'vista-principal'/);
 
   assert.match(estilos, /\.barra-navegacion\s*\{/);
   assert.match(estilos, /\.boton-panel\s*\{/);
   assert.match(estilos, /body\.pagina-ingreso \.barra-navegacion/);
+  assert.match(estilos, /body\.vista-principal \.barra-navegacion/);
 
   assert.doesNotMatch(app, /botonVolver/);
   assert.doesNotMatch(app, /Volver a Artículos/);

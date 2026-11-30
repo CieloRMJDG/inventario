@@ -210,7 +210,7 @@ function renderizarArticulos(usuario, articulos) {
       </table>
     </div>
   `);
-  document.body.className = '';
+  document.body.className = 'vista-principal';
 
   const campoBusqueda = document.querySelector('#buscar-articulos');
   const filasArticulos = [...document.querySelectorAll('.fila-articulo')];

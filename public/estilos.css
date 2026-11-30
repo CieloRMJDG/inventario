@@ -62,7 +62,8 @@ main {
   height: 1.1rem;
 }
 
-body.pagina-ingreso .barra-navegacion {
+body.pagina-ingreso .barra-navegacion,
+body.vista-principal .barra-navegacion {
   display: none;
 }
 

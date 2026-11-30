@@ -24,9 +24,10 @@ node crear-usuario.js usuario "Nombre de la persona"
 
 ## Navegación
 
-Todas las vistas muestran arriba a la izquierda una flecha **← Panel principal** que
-lleva al listado de artículos. Reemplaza los antiguos enlaces “Volver a Artículos” que
-aparecían en cada formulario. La pantalla de ingreso no muestra la flecha.
+Las vistas secundarias muestran arriba a la izquierda una flecha **← Panel principal**
+que lleva al listado de artículos. Reemplaza los antiguos enlaces “Volver a Artículos”
+que aparecían en cada formulario. La flecha no aparece en el panel principal ni en la
+pantalla de ingreso.
 
 ## Artículos: alta rápida, descripción y edición
 
