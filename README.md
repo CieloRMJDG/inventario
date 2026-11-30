@@ -22,6 +22,12 @@ Las cuentas creadas sin indicar un perfil usan `inventario`:
 node crear-usuario.js usuario "Nombre de la persona"
 ```
 
+## Navegación
+
+Todas las vistas muestran arriba a la izquierda una flecha **← Panel principal** que
+lleva al listado de artículos. Reemplaza los antiguos enlaces “Volver a Artículos” que
+aparecían en cada formulario. La pantalla de ingreso no muestra la flecha.
+
 ## Artículos: alta rápida, descripción y edición
 
 El botón **+ Agregar artículo** abre un formulario pensado para quien está contando

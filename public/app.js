@@ -8,6 +8,7 @@ function enlace(ruta) {
 }
 
 const iconoLapiz = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+const iconoFlecha = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`;
 
 const escapar = valor => String(valor ?? '').replace(/[&<>"']/g, caracter => ({
   '&': '&amp;',
@@ -96,7 +97,15 @@ async function descargarReporte(desde, hasta) {
 
 function pagina(titulo, contenido) {
   document.title = `${titulo} | Inventario`;
-  app.innerHTML = contenido;
+  app.innerHTML = `
+    <nav class="barra-navegacion" aria-label="Navegación principal">
+      <a class="boton-panel" href="${enlace('/inventario')}" title="Ir al panel principal" aria-label="Ir al panel principal">
+        ${iconoFlecha}
+        <span>Panel principal</span>
+      </a>
+    </nav>
+    ${contenido}
+  `;
 }
 
 function mostrarError(error) {
@@ -113,10 +122,6 @@ function mostrarError(error) {
 
 function formularioApi(ruta, redireccion, contenido, clase = '', metodo = 'POST') {
   return `<form class="${clase}" data-api="${ruta}" data-metodo="${metodo}" data-redirect="${enlace(redireccion)}">${contenido}</form>`;
-}
-
-function botonVolver() {
-  return `<p><a href="${enlace('/inventario')}">Volver a Artículos</a></p>`;
 }
 
 function renderizarIngreso() {
@@ -330,7 +335,6 @@ async function renderizarUsuarios(consulta) {
           `, 'formulario-articulo')
         : '<p>No hay cuentas activas de inventario para restablecer.</p>'}
     </section>
-    ${botonVolver()}
   `);
   document.body.className = '';
 }
@@ -409,7 +413,6 @@ async function renderizarNuevoArticulo() {
       </details>
       <div class="acciones-formulario">
         <button type="submit" name="accion" value="otro">Guardar y agregar otro</button>
-        <a href="${enlace('/inventario')}">Volver a Artículos</a>
       </div>
     `, 'formulario-articulo')}
   `);
@@ -525,7 +528,7 @@ async function renderizarEditarArticulo(codigo) {
   const articulo = articulos.find(item => item.codigo === codigo);
 
   if (!articulo) {
-    pagina('Artículo no encontrado', '<h1>No se encontró el artículo.</h1>' + botonVolver());
+    pagina('Artículo no encontrado', '<h1>No se encontró el artículo.</h1>');
     return;
   }
 
@@ -569,7 +572,7 @@ async function renderizarEditarArticulo(codigo) {
             <input name="talla" maxlength="15" value="${escapar(articulo.talla || '')}">
           </label>
           <div class="acciones-formulario">
-            <button type="submit">Guardar cambios</button><a href="${enlace('/inventario')}">Volver a Artículos</a>
+            <button type="submit">Guardar cambios</button>
           </div>
         `, 'formulario-articulo en-tarjeta', 'PUT')}
       </section>
@@ -634,7 +637,7 @@ async function renderizarHistorial() {
   }).join('');
 
   pagina('Historial', `
-    <h1>Historial</h1>${botonVolver()}
+    <h1>Historial</h1>
     <div class="tabla">
       <table aria-label="Historial de movimientos">
         <thead><tr>
@@ -668,7 +671,6 @@ async function renderizarReportes(usuario) {
       </label>
       <div class="acciones-formulario">
         <button type="submit">Generar PDF</button>
-        <a href="${enlace('/inventario')}">Volver a Artículos</a>
       </div>
     </form>
     <p id="estado-reporte" class="reporte-estado" role="status" aria-live="polite"></p>
@@ -724,12 +726,12 @@ async function iniciar() {
     renderizarReportes(usuario);
   } else if (ruta === '/usuarios') {
     if (usuario.perfil !== 'administrador') {
-      pagina('Acceso denegado', '<h1>Se requiere el perfil de administración.</h1>' + botonVolver());
+      pagina('Acceso denegado', '<h1>Se requiere el perfil de administración.</h1>');
       return;
     }
     await renderizarUsuarios(consulta);
   } else {
-    pagina('Página no encontrada', '<h1>Página no encontrada.</h1>' + botonVolver());
+    pagina('Página no encontrada', '<h1>Página no encontrada.</h1>');
   }
 }
 

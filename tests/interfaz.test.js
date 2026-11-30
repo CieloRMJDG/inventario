@@ -40,3 +40,17 @@ test('el alta de artículos es rápida y avisa de códigos repetidos', () => {
   assert.match(estilos, /\.estado-formulario\s*\{/);
   assert.match(estilos, /#codigo-estado\[data-duplicado="true"\]/);
 });
+
+test('todas las vistas tienen una flecha al panel principal', () => {
+  assert.match(app, /const iconoFlecha =/);
+  assert.match(app, /class="barra-navegacion"/);
+  assert.match(app, /class="boton-panel"/);
+  assert.match(app, /Ir al panel principal/);
+
+  assert.match(estilos, /\.barra-navegacion\s*\{/);
+  assert.match(estilos, /\.boton-panel\s*\{/);
+  assert.match(estilos, /body\.pagina-ingreso \.barra-navegacion/);
+
+  assert.doesNotMatch(app, /botonVolver/);
+  assert.doesNotMatch(app, /Volver a Artículos/);
+});
