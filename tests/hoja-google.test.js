@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
+import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -151,6 +152,42 @@ test('sincroniza un movimiento con el usuario que lo registró', async () => {
   assert.equal(solicitudes[0].cuerpo.movimiento.stockAnterior, 7);
   assert.equal(solicitudes[0].cuerpo.movimiento.stockPosterior, 10);
   assert.equal(solicitudes[0].cuerpo.movimiento.usuario, 'Persona Hoja');
+});
+
+test('sigue la redirección de Apps Script y lee el JSON final', async () => {
+  let recibido;
+  const mock = createServer((solicitud, respuesta) => {
+    if (solicitud.method === 'POST') {
+      const partes = [];
+      solicitud.on('data', parte => partes.push(parte));
+      solicitud.on('end', () => {
+        recibido = JSON.parse(Buffer.concat(partes).toString('utf8'));
+        respuesta.writeHead(302, { Location: '/resultado' });
+        respuesta.end();
+      });
+      return;
+    }
+
+    respuesta.writeHead(200, { 'Content-Type': 'application/json' });
+    respuesta.end(JSON.stringify({ ok: true }));
+  });
+
+  await new Promise(resolver => mock.listen(0, '127.0.0.1', resolver));
+  process.env.GOOGLE_SHEETS_URL =
+    `http://127.0.0.1:${mock.address().port}/exec`;
+  process.env.GOOGLE_SHEETS_SECRET = 'secreto-de-prueba-largo';
+
+  try {
+    const articuloId = await crearArticulo('HOJA-REDIRECT');
+    const resultado = await sincronizarArticulo(articuloId);
+
+    assert.equal(resultado.ok, true);
+    assert.equal(recibido.operacion, 'articulo');
+    assert.equal(recibido.articulo.codigo, 'HOJA-REDIRECT');
+    assert.equal(recibido.secreto, 'secreto-de-prueba-largo');
+  } finally {
+    await new Promise(resolver => mock.close(resolver));
+  }
 });
 
 test('un fallo de Google deja el cambio pendiente y la copia completa lo recupera', async () => {
