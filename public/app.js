@@ -748,7 +748,7 @@ async function renderizarReportes(usuario) {
     <header class="introduccion-formulario">
       <p class="etiqueta-seccion">Reportes</p>
       <h1>Reportes PDF</h1>
-      <p>Genera un PDF con los movimientos entre dos fechas, su resumen y el responsable de cada registro.</p>
+      <p>Genera un PDF con el inventario completo al cierre, el resumen por categoría y tipo, los artículos con más movimiento y el detalle de cada registro entre dos fechas.</p>
     </header>
     <form id="formulario-reporte" class="formulario-articulo formulario-reporte">
       <label class="campo">Desde
