@@ -57,6 +57,12 @@ test('las vistas secundarias tienen flecha al panel principal y el panel no', ()
   assert.doesNotMatch(app, /Volver a Artículos/);
 });
 
+test('los formularios se refrescan aunque la redirección repita el mismo hash', () => {
+  assert.match(app, /const destino = formulario\.dataset\.redirect/);
+  assert.match(app, /window\.location\.hash === destino/);
+  assert.match(app, /manejarRuta\(\)/);
+});
+
 test('el panel principal muestra cantidades por categoría y su gráfica al lado', () => {
   assert.match(app, /function contarPorCategoria/);
   assert.match(app, /function graficoPorCategoria/);

@@ -835,7 +835,15 @@ app.addEventListener('submit', async evento => {
       datos,
       formulario.dataset.metodo || 'POST'
     );
-    window.location.assign(formulario.dataset.redirect);
+
+    const destino = formulario.dataset.redirect;
+    if (window.location.hash === destino) {
+      // Asignar el mismo hash no dispara "hashchange": refrescamos la vista
+      // a mano para que la tabla y el mensaje reflejen el cambio.
+      manejarRuta();
+    } else {
+      window.location.assign(destino);
+    }
   } catch (error) {
     mostrarError(error);
   }
