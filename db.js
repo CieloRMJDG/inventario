@@ -127,6 +127,16 @@ function inicializarSqlite() {
       usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
       vence INTEGER NOT NULL
     ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS hoja_pendientes (
+      clave TEXT PRIMARY KEY,
+      creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS hoja_meta (
+      clave TEXT PRIMARY KEY,
+      valor TEXT NOT NULL DEFAULT ''
+    ) STRICT;
   `);
 
   const columnasUsuario = sqlite.prepare('PRAGMA table_info(usuarios)').all();
@@ -214,6 +224,16 @@ async function inicializarPostgres() {
       token_hash TEXT PRIMARY KEY,
       usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
       vence BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS hoja_pendientes (
+      clave TEXT PRIMARY KEY,
+      creado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS hoja_meta (
+      clave TEXT PRIMARY KEY,
+      valor TEXT NOT NULL DEFAULT ''
     );
   `);
 

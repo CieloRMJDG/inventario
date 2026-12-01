@@ -507,6 +507,32 @@ tbody tr:hover {
   border-radius: .5rem;
 }
 
+.insignia {
+  display: inline-block;
+  padding: .2rem .6rem;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.insignia-ok {
+  color: #1f6b45;
+  background: #e5f6ec;
+}
+
+.insignia-error {
+  color: #8b2635;
+  background: #fbecef;
+}
+
+.aviso-pendientes {
+  padding: .6rem .8rem;
+  color: #7a4a11;
+  background: #fff4dc;
+  border-radius: .5rem;
+  font-size: .9rem;
+}
+
 @media (max-width: 52rem) {
   .paneles-edicion,
   .panel-resumen {

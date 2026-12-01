@@ -21,6 +21,14 @@ import { registrarMovimiento, ErrorMovimiento } from './movimientos.js';
 import { generarReportePdf, ErrorReporte } from './reportes.js';
 import { generarRespaldo } from './respaldo.js';
 import { restaurarArticulos } from './restaurar-articulos.js';
+import {
+  ErrorHoja,
+  estadoHoja,
+  sincronizarArticulo,
+  sincronizarMovimiento,
+  sincronizarTodo,
+  intentarSincronizar
+} from './hoja-google.js';
 
 const host = '0.0.0.0';
 const puerto = Number(process.env.PORT || 3000);
@@ -253,6 +261,11 @@ export async function manejarSolicitud(solicitud, respuesta) {
       return responderJson(respuesta, 200, await generarRespaldo(), true);
     }
 
+    if (solicitud.method === 'GET' && ruta === '/api/hoja') {
+      if (!exigirAdministrador(usuario, respuesta)) return;
+      return responderJson(respuesta, 200, await estadoHoja());
+    }
+
     if (solicitud.method === 'GET' && ruta === '/api/usuarios') {
       if (!exigirAdministrador(usuario, respuesta)) return;
       const cuentas = await db.all(`
@@ -270,20 +283,39 @@ export async function manejarSolicitud(solicitud, respuesta) {
 
     if (solicitud.method === 'POST' && ruta === '/api/articulos') {
       const datos = await leerJson(solicitud);
-      await guardarArticulo(comoFormulario(datos));
-      return responderJson(respuesta, 201, { status: 'created' });
+      const id = await guardarArticulo(comoFormulario(datos));
+      const hoja = await intentarSincronizar(
+        `articulo:${id}`,
+        () => sincronizarArticulo(id)
+      );
+      return responderJson(respuesta, 201, { status: 'created', hoja });
     }
 
     if (solicitud.method === 'PUT' && ruta === '/api/articulos') {
       const datos = await leerJson(solicitud);
-      await editarArticulo(comoFormulario(datos));
-      return responderJson(respuesta, 200, { status: 'updated' });
+      const id = await editarArticulo(comoFormulario(datos));
+      const hoja = await intentarSincronizar(
+        `articulo:${id}`,
+        () => sincronizarArticulo(id)
+      );
+      return responderJson(respuesta, 200, { status: 'updated', hoja });
     }
 
     if (solicitud.method === 'POST' && ruta === '/api/movimientos') {
       const datos = await leerJson(solicitud);
-      await registrarMovimiento(comoFormulario(datos), usuario.id);
-      return responderJson(respuesta, 201, { status: 'created' });
+      const id = await registrarMovimiento(comoFormulario(datos), usuario.id);
+      const hoja = await intentarSincronizar(
+        `movimiento:${id}`,
+        () => sincronizarMovimiento(id)
+      );
+      return responderJson(respuesta, 201, { status: 'created', hoja });
+    }
+
+    if (solicitud.method === 'POST' && ruta === '/api/hoja') {
+      if (!exigirAdministrador(usuario, respuesta)) return;
+      await leerJson(solicitud);
+      const resultado = await sincronizarTodo();
+      return responderJson(respuesta, 200, resultado);
     }
 
     if (solicitud.method === 'POST' && ruta === '/api/usuarios') {
@@ -321,6 +353,10 @@ export async function manejarSolicitud(solicitud, respuesta) {
 
     return responderJson(respuesta, 404, { error: 'Ruta no encontrada.' });
   } catch (error) {
+    if (error instanceof ErrorHoja) {
+      return responderJson(respuesta, error.estado || 502, { error: error.message });
+    }
+
     if (
       error instanceof ErrorUsuario ||
       error instanceof ErrorArticulo ||

@@ -335,7 +335,15 @@ function renderizarArticulos(usuario, articulos) {
 }
 
 async function renderizarUsuarios(consulta) {
-  const usuarios = await api('/api/usuarios');
+  const [usuarios, hoja] = await Promise.all([
+    api('/api/usuarios'),
+    api('/api/hoja').catch(() => ({
+      configurada: false,
+      pendientes: 0,
+      ultimaSincronizacion: null,
+      ultimoError: null
+    }))
+  ]);
   const cuentas = usuarios.filter(cuenta => cuenta.perfil === 'inventario');
   const mensaje = consulta.get('registrado') === '1'
     ? 'Cuenta de inventario creada correctamente.'
@@ -343,7 +351,9 @@ async function renderizarUsuarios(consulta) {
       ? 'La cuenta ahora tiene perfil de administrador.'
       : consulta.get('restablecida') === '1'
         ? 'La contraseña se restableció correctamente.'
-        : '';
+        : consulta.get('sincronizado') === '1'
+          ? 'El inventario completo se envió a Google Sheets.'
+          : '';
   const opciones = cuentas.map(cuenta =>
     `<option value="${escapar(cuenta.usuario)}">${escapar(cuenta.nombre)} (${escapar(cuenta.usuario)})</option>`
   ).join('');
@@ -355,6 +365,24 @@ async function renderizarUsuarios(consulta) {
     </tr>
   `).join('');
 
+  const fechaCopia = hoja.ultimaSincronizacion
+    ? new Date(hoja.ultimaSincronizacion)
+    : null;
+  const textoFecha = fechaCopia && !Number.isNaN(fechaCopia.getTime())
+    ? fechaCopia.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Todavía no se ha sincronizado.';
+  const estadoCopia = hoja.configurada
+    ? `<p><span class="insignia insignia-ok">Conectada</span></p>
+       <p class="campo-ayuda">Última copia: ${escapar(textoFecha)}</p>
+       ${hoja.pendientes > 0
+         ? `<p class="aviso-pendientes" role="status">Hay ${hoja.pendientes} cambio(s) pendiente(s). Usa “Sincronizar todo ahora” para recuperarlos.</p>`
+         : ''}
+       ${hoja.ultimoError
+         ? `<p class="aviso-pendientes" role="status">Último error: ${escapar(hoja.ultimoError)}</p>`
+         : ''}`
+    : `<p><span class="insignia insignia-error">Sin configurar</span></p>
+       <p class="campo-ayuda">Agrega <code>GOOGLE_SHEETS_URL</code> y <code>GOOGLE_SHEETS_SECRET</code> en Vercel y publica el Apps Script de la carpeta <code>google-sheets</code>.</p>`;
+
   pagina('Administrar usuarios', `
     <header class="introduccion-formulario">
       <p class="etiqueta-seccion">Administración</p>
@@ -362,6 +390,17 @@ async function renderizarUsuarios(consulta) {
       <p>Registra personal de inventario y restablece sus contraseñas cuando sea necesario.</p>
     </header>
     ${mensaje ? `<p role="status">${escapar(mensaje)}</p>` : ''}
+    <section class="seccion-administracion">
+      <h2>Copia en Google Sheets</h2>
+      <p>Cada artículo y cada movimiento se copian automáticamente a la hoja. Si una copia falla, queda pendiente y se recupera con la sincronización completa.</p>
+      ${estadoCopia}
+      ${formularioApi('/api/hoja', '/usuarios?sincronizado=1', `
+        <input type="hidden" name="accion" value="completa">
+        <div class="acciones-formulario">
+          <button type="submit"${hoja.configurada ? '' : ' disabled'}>Sincronizar todo ahora</button>
+        </div>
+      `, 'formulario-articulo')}
+    </section>
     <section class="seccion-administracion">
       <h2>Registrar personal</h2>
       <p>Las cuentas creadas aquí tendrán el perfil de inventario.</p>

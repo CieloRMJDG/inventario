@@ -76,7 +76,7 @@ async function resolverCategoriaYTipo(transaccion, campos) {
 export async function guardarArticulo(datos) {
   const campos = validarCampos(datos, { requerirStock: true });
 
-  await db.transaction(async transaccion => {
+  return db.transaction(async transaccion => {
     const duplicado = await transaccion.get(
       'SELECT id FROM articulos WHERE codigo = ?',
       [campos.codigo]
@@ -88,15 +88,18 @@ export async function guardarArticulo(datos) {
 
     const { categoriaId, tipoId } = await resolverCategoriaYTipo(transaccion, campos);
 
-    await transaccion.run(`
+    const creado = await transaccion.get(`
       INSERT INTO articulos (
         codigo, nombre, descripcion, categoria_id, tipo_id, talla, stock_inicial, stock_actual
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      RETURNING id
     `, [
       campos.codigo, campos.nombre, campos.descripcion, categoriaId, tipoId,
       campos.talla || null, campos.stockInicial, campos.stockInicial
     ]);
+
+    return creado.id;
   });
 }
 
@@ -108,7 +111,7 @@ export async function editarArticulo(datos) {
 
   const campos = validarCampos(datos);
 
-  await db.transaction(async transaccion => {
+  return db.transaction(async transaccion => {
     const actual = await transaccion.get(
       'SELECT id FROM articulos WHERE codigo = ?',
       [codigoOriginal]
@@ -138,5 +141,7 @@ export async function editarArticulo(datos) {
       campos.codigo, campos.nombre, campos.descripcion, categoriaId, tipoId,
       campos.talla || null, actual.id
     ]);
+
+    return actual.id;
   });
 }

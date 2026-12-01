@@ -15,3 +15,18 @@ test('las rutas anidadas de usuarios tienen su propia función en Vercel', () =>
   assert.match(leer('api', '[...path].js'), /manejador-vercel\.js/);
   assert.match(leer('manejador-vercel.js'), /manejarSolicitud/);
 });
+
+test('la copia de Google Sheets usa Apps Script con secreto y reescritura completa', () => {
+  const appsScript = leer('google-sheets', 'Codigo.gs');
+  const sincronizacion = leer('hoja-google.js');
+
+  assert.match(appsScript, /function doPost/);
+  assert.match(appsScript, /getProperty\('SECRETO'\)/);
+  assert.match(appsScript, /datos\.operacion === 'todo'/);
+  assert.match(appsScript, /buscarFilaPorId/);
+
+  assert.match(sincronizacion, /GOOGLE_SHEETS_URL/);
+  assert.match(sincronizacion, /GOOGLE_SHEETS_SECRET/);
+  assert.match(sincronizacion, /sincronizarTodo/);
+  assert.match(sincronizacion, /intentarSincronizar/);
+});
