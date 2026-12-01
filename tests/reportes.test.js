@@ -53,6 +53,18 @@ test('genera un PDF con los movimientos del rango y excluye los de otras fechas'
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
   `, [articulo.id, usuario.id, 'Salida', 7, 6, 'Fuera de rango', '2026-11-25 15:30:00']);
 
+  await db.run(`
+    INSERT INTO articulos (
+      codigo, nombre, descripcion, categoria_id, tipo_id, talla, stock_inicial, stock_actual
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `, ['SINMOV', 'Articulo sin movimiento', '', categoria.id, tipo.id, 'S', 4, 4]);
+
+  await db.run(`
+    INSERT INTO articulos (
+      codigo, nombre, descripcion, categoria_id, tipo_id, talla, stock_inicial, stock_actual
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `, ['AGOTADO', 'Articulo agotado', '', categoria.id, tipo.id, 'L', 0, 0]);
+
   const pdf = await generarReportePdf({
     desde: '2026-11-26',
     hasta: '2026-11-26',
@@ -63,9 +75,19 @@ test('genera un PDF con los movimientos del rango y excluye los de otras fechas'
 
   assert.ok(Buffer.isBuffer(pdf));
   assert.equal(pdf.subarray(0, 8).toString('latin1'), '%PDF-1.4');
-  assert.ok(contenido.includes('Reporte de movimientos'));
+  assert.ok(contenido.includes('Reporte de inventario'));
   assert.ok(contenido.includes('Dentro de rango'));
   assert.ok(!contenido.includes('Fuera de rango'));
+  assert.ok(contenido.includes('Resumen del periodo'));
+  assert.ok(contenido.includes('Analisis por categoria'));
+  assert.ok(contenido.includes('Analisis por tipo'));
+  assert.ok(contenido.includes('Unidades en stock por categoria'));
+  assert.ok(contenido.includes('Unidades movidas por tipo'));
+  assert.ok(contenido.includes('Inventario completo al cierre'));
+  assert.ok(contenido.includes('SINMOV'));
+  assert.ok(contenido.includes('AGOTADO'));
+  assert.ok(contenido.includes('Articulos sin movimiento en el periodo: 2'));
+  assert.ok(contenido.includes('Articulos con stock en cero: 1'));
   assert.ok(contenido.includes('/Type /Page'));
   assert.ok(contenido.trimEnd().endsWith('%%EOF'));
 

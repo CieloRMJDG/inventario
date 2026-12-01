@@ -11,6 +11,22 @@ const ALTO_PAGINA = 792;
 const MARGEN = 36;
 const ANCHO_UTIL = ANCHO_PAGINA - MARGEN * 2;
 
+const COLOR_TEXTO = '0.18 0.16 0.16 rg';
+const COLOR_SUAVE = '0.42 0.39 0.38 rg';
+const COLOR_ENTRADA = '0.24 0.58 0.39 rg';
+const COLOR_SALIDA = '0.76 0.30 0.30 rg';
+const COLOR_AJUSTE = '0.83 0.60 0.20 rg';
+const PALETA = [
+  '0.84 0.44 0.25 rg',
+  '0.34 0.53 0.75 rg',
+  '0.33 0.64 0.44 rg',
+  '0.79 0.61 0.24 rg',
+  '0.58 0.41 0.70 rg',
+  '0.42 0.63 0.68 rg',
+  '0.70 0.43 0.48 rg',
+  '0.44 0.44 0.44 rg'
+];
+
 export class ErrorReporte extends Error {}
 
 function esFechaValida(valor) {
@@ -80,12 +96,34 @@ function formatearFechaCorta(fechaISO) {
   return `${dia}/${mes}/${anio}`;
 }
 
+function numeroSeguro(valor) {
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? numero : 0;
+}
+
+function conSigno(valor) {
+  if (valor > 0) return `+${valor}`;
+  return String(valor);
+}
+
+async function consultarArticulos() {
+  return db.all(`
+    SELECT a.id, a.codigo, a.nombre, a.descripcion, a.talla,
+           a.stock_inicial, a.stock_actual,
+           c.nombre AS categoria, t.nombre AS tipo
+    FROM articulos AS a
+    JOIN categorias AS c ON c.id = a.categoria_id
+    JOIN tipos AS t ON t.id = a.tipo_id
+    ORDER BY c.nombre ASC, a.nombre ASC, a.codigo ASC
+  `);
+}
+
 async function consultarMovimientos(rango) {
   const [inicio, fin] = limitesConsulta(rango);
   const movimientos = await db.all(`
     SELECT m.fecha, m.tipo_movimiento, m.stock_anterior, m.stock_posterior,
-           m.motivo, a.codigo, a.nombre AS articulo, c.nombre AS categoria,
-           u.nombre AS usuario
+           m.motivo, a.id AS articulo_id, a.codigo, a.nombre AS articulo,
+           c.nombre AS categoria, u.nombre AS usuario
     FROM movimientos AS m
     JOIN articulos AS a ON a.id = m.articulo_id
     JOIN categorias AS c ON c.id = a.categoria_id
@@ -104,7 +142,134 @@ async function consultarMovimientos(rango) {
   return movimientos;
 }
 
-function calcularResumen(movimientos) {
+// Suma los movimientos posteriores al cierre del periodo para reconstruir el
+// stock que tenía cada artículo al finalizar el rango seleccionado.
+async function consultarNetosPosteriores(rango) {
+  const [, fin] = limitesConsulta(rango);
+  return db.all(`
+    SELECT m.articulo_id,
+           SUM(m.stock_posterior - m.stock_anterior) AS neto_posterior
+    FROM movimientos AS m
+    WHERE m.fecha >= ?
+    GROUP BY m.articulo_id
+  `, [fin]);
+}
+
+function calcularInventario(articulos, movimientos, netos) {
+  const movimientosPorArticulo = new Map();
+
+  for (const movimiento of movimientos) {
+    const clave = String(movimiento.articulo_id);
+    let fila = movimientosPorArticulo.get(clave);
+    if (!fila) {
+      fila = {
+        movimientos: 0,
+        entradas: 0,
+        salidas: 0,
+        ajustes: 0,
+        unidadesAjuste: 0,
+        netoAjuste: 0,
+        unidadesMovidas: 0
+      };
+      movimientosPorArticulo.set(clave, fila);
+    }
+
+    const diferencia = numeroSeguro(movimiento.stock_posterior) -
+      numeroSeguro(movimiento.stock_anterior);
+    fila.movimientos += 1;
+
+    if (movimiento.tipo_movimiento === 'Entrada') {
+      fila.entradas += Math.abs(diferencia);
+      fila.unidadesMovidas += Math.abs(diferencia);
+    } else if (movimiento.tipo_movimiento === 'Salida') {
+      fila.salidas += Math.abs(diferencia);
+      fila.unidadesMovidas += Math.abs(diferencia);
+    } else {
+      fila.ajustes += 1;
+      fila.unidadesAjuste += Math.abs(diferencia);
+      fila.netoAjuste += diferencia;
+      fila.unidadesMovidas += Math.abs(diferencia);
+    }
+  }
+
+  const netosPorArticulo = new Map(
+    netos.map(neto => [String(neto.articulo_id), numeroSeguro(neto.neto_posterior)])
+  );
+
+  return articulos.map(articulo => {
+    const vacio = {
+      movimientos: 0,
+      entradas: 0,
+      salidas: 0,
+      ajustes: 0,
+      unidadesAjuste: 0,
+      netoAjuste: 0,
+      unidadesMovidas: 0
+    };
+    const movimientosArticulo = movimientosPorArticulo.get(String(articulo.id)) || vacio;
+    const netoPosterior = netosPorArticulo.get(String(articulo.id)) || 0;
+
+    // stock_actual es el stock de hoy; al restar lo ocurrido después del cierre
+    // obtenemos el stock al final del periodo. El inicial sale de restar el
+    // movimiento neto del rango.
+    const stockFinal = numeroSeguro(articulo.stock_actual) - netoPosterior;
+    const netoRango = movimientosArticulo.entradas -
+      movimientosArticulo.salidas +
+      movimientosArticulo.netoAjuste;
+    const stockInicial = stockFinal - netoRango;
+
+    return {
+      id: articulo.id,
+      codigo: articulo.codigo,
+      nombre: articulo.nombre,
+      categoria: articulo.categoria,
+      tipo: articulo.tipo,
+      talla: articulo.talla || '',
+      stockInicial,
+      stockFinal,
+      diferencia: stockFinal - stockInicial,
+      ...movimientosArticulo
+    };
+  });
+}
+
+function resumirPorCampo(inventario, campo) {
+  const grupos = new Map();
+
+  for (const fila of inventario) {
+    const clave = fila[campo] || 'Sin dato';
+    let grupo = grupos.get(clave);
+    if (!grupo) {
+      grupo = {
+        etiqueta: clave,
+        articulos: 0,
+        unidades: 0,
+        entradas: 0,
+        salidas: 0,
+        ajustes: 0
+      };
+      grupos.set(clave, grupo);
+    }
+
+    grupo.articulos += 1;
+    grupo.unidades += fila.stockFinal;
+    grupo.entradas += fila.entradas;
+    grupo.salidas += fila.salidas;
+    grupo.ajustes += fila.unidadesAjuste;
+  }
+
+  const lista = [...grupos.values()].sort((a, b) =>
+    b.unidades - a.unidades || a.etiqueta.localeCompare(b.etiqueta)
+  );
+  const totalUnidades = lista.reduce((total, grupo) => total + grupo.unidades, 0);
+
+  return lista.map(grupo => ({
+    ...grupo,
+    porcentaje: totalUnidades > 0 ? (grupo.unidades / totalUnidades) * 100 : 0
+  }));
+}
+
+function calcularResumen(movimientos, inventario) {
   const entradas = movimientos.filter(m => m.tipo_movimiento === 'Entrada');
   const salidas = movimientos.filter(m => m.tipo_movimiento === 'Salida');
   const ajustes = movimientos.filter(m => m.tipo_movimiento === 'Ajuste');
@@ -120,7 +285,13 @@ function calcularResumen(movimientos) {
     ajustes: ajustes.length,
     unidadesEntrada: sumar(entradas, m => m.stock_posterior - m.stock_anterior),
     unidadesSalida: sumar(salidas, m => m.stock_anterior - m.stock_posterior),
-    articulos: new Set(movimientos.map(m => m.codigo)).size
+    unidadesAjuste: sumar(ajustes,
+      m => Math.abs(m.stock_posterior - m.stock_anterior)),
+    articulos: new Set(movimientos.map(m => m.codigo)).size,
+    articulosTotal: inventario.length,
+    totalUnidades: inventario.reduce((total, fila) => total + fila.stockFinal, 0),
+    sinMovimiento: inventario.filter(fila => fila.movimientos === 0).length,
+    stockCero: inventario.filter(fila => fila.stockFinal === 0).length
   };
 }
 
@@ -200,10 +371,10 @@ class Pdf {
     this.comandos = [];
     this.numero = 1;
     this.y = 0;
-    this.nuevaPagina(false);
+    this.nuevaPagina();
   }
 
-  nuevaPagina(conTabla = true) {
+  nuevaPagina(columnasTabla = null) {
     if (this.comandos.length) {
       this.paginas.push(this.comandos.join('\n'));
     }
@@ -212,8 +383,8 @@ class Pdf {
     this.dibujarCabecera();
 
     this.y = 698;
-    if (conTabla) {
-      this.dibujarEncabezadoTabla();
+    if (columnasTabla) {
+      this.dibujarEncabezadoTabla(columnasTabla);
     }
   }
 
@@ -229,6 +400,17 @@ class Pdf {
       `(${aTextoPdf(valor)}) Tj`,
       'ET'
     );
+  }
+
+  anchoTexto(valor, tamaño, negrita = false) {
+    // Aproximación suficiente para alinear números con Helvetica.
+    return String(valor ?? '').length * tamaño * (negrita ? 0.56 : 0.52);
+  }
+
+  textoDerecha(xDerecha, y, valor, opciones = {}) {
+    const tamaño = opciones.tamaño || 9;
+    const ancho = this.anchoTexto(valor, tamaño, opciones.fuente === 'F2');
+    this.texto(xDerecha - ancho, y, valor, opciones);
   }
 
   rectangulo(x, y, ancho, alto, color) {
@@ -249,11 +431,12 @@ class Pdf {
 
   dibujarCabecera() {
     this.rectangulo(MARGEN, 716, ANCHO_UTIL, 60, '0.98 0.94 0.91 rg');
-    this.texto(MARGEN + 10, 758, 'Reporte de movimientos de inventario', {
-      fuente: 'F2', tamaño: 15, color: '0.18 0.16 0.16 rg'
+    this.texto(MARGEN + 10, 758, 'Reporte de inventario', {
+      fuente: 'F2', tamaño: 15, color: COLOR_TEXTO
     });
     this.texto(MARGEN + 10, 741,
-      `Periodo: ${formatearFechaCorta(this.meta.desde)} a ${formatearFechaCorta(this.meta.hasta)}`,
+      `Inventario completo y analisis del periodo: ` +
+      `${formatearFechaCorta(this.meta.desde)} a ${formatearFechaCorta(this.meta.hasta)}`,
       { tamaño: 9, color: '0.35 0.32 0.31 rg' }
     );
     this.texto(MARGEN + 10, 726,
@@ -267,59 +450,47 @@ class Pdf {
     });
   }
 
-  dibujarEncabezadoTabla() {
+  tituloSeccion(titulo, reservado = 40) {
+    if (this.y - (24 + reservado) < 48) {
+      this.nuevaPagina();
+    }
+    this.y -= 6;
+    this.texto(MARGEN, this.y, titulo, { fuente: 'F2', tamaño: 11, color: COLOR_TEXTO });
+    this.y -= 16;
+  }
+
+  dibujarEncabezadoTabla(columnas) {
+    if (this.y - 20 < 48) {
+      this.nuevaPagina();
+    }
     this.rectangulo(MARGEN, this.y + 3, ANCHO_UTIL, 15, '0.96 0.94 0.92 rg');
     for (const columna of columnas) {
-      this.texto(columna.x + 3, this.y, columna.titulo, {
-        fuente: 'F2', tamaño: 8
-      });
+      const opciones = { fuente: 'F2', tamaño: 8 };
+      if (columna.alinear === 'derecha') {
+        this.textoDerecha(columna.x + columna.ancho - 3, this.y, columna.titulo, opciones);
+      } else {
+        this.texto(columna.x + 3, this.y, columna.titulo, opciones);
+      }
     }
     this.y -= 18;
   }
 
-  agregarResumen(resumen) {
-    this.texto(MARGEN, this.y, 'Resumen del periodo', {
-      fuente: 'F2', tamaño: 11
+  agregarFila(columnas, valores, indice) {
+    const celdas = columnas.map((columna, indiceColumna) => {
+      const valor = valores[indiceColumna];
+      const esObjeto = valor !== null && typeof valor === 'object';
+      const texto = esObjeto ? valor.texto : valor;
+      const color = esObjeto ? valor.color : undefined;
+      const lineas = columna.caracteres
+        ? dividirTexto(texto, columna.caracteres, columna.lineas || 3)
+        : [String(texto ?? '')];
+      return { lineas, color };
     });
-    this.y -= 18;
-
-    const lineas = [
-      `Movimientos: ${resumen.total}`,
-      `Articulos involucrados: ${resumen.articulos}`,
-      `Entradas: ${resumen.entradas} (${resumen.unidadesEntrada} unidades)`,
-      `Salidas: ${resumen.salidas} (${resumen.unidadesSalida} unidades)`,
-      `Ajustes: ${resumen.ajustes}`
-    ];
-
-    for (const linea of lineas) {
-      this.texto(MARGEN, this.y, linea, { tamaño: 9 });
-      this.y -= 13;
-    }
-
-    this.y -= 10;
-    this.dibujarEncabezadoTabla();
-  }
-
-  agregarMovimiento(movimiento, indice) {
-    const valores = [
-      formatearFechaBogota(movimiento.fecha),
-      `${movimiento.codigo} - ${movimiento.articulo}`,
-      movimiento.categoria,
-      movimiento.tipo_movimiento,
-      movimiento.stock_anterior,
-      movimiento.stock_posterior,
-      movimiento.usuario,
-      movimiento.motivo || '-'
-    ];
-
-    const celdas = columnas.map((columna, indiceColumna) =>
-      dividirTexto(valores[indiceColumna], columna.caracteres, 3)
-    );
-    const lineas = Math.max(...celdas.map(parte => parte.length));
+    const lineas = Math.max(...celdas.map(celda => celda.lineas.length));
     const altura = Math.max(17, lineas * 10 + 6);
 
     if (this.y - altura < 48) {
-      this.nuevaPagina();
+      this.nuevaPagina(columnas);
     }
 
     if (indice % 2 === 1) {
@@ -327,19 +498,246 @@ class Pdf {
         '0.995 0.985 0.978 rg');
     }
 
-    celdas.forEach((parte, indiceColumna) => {
-      parte.forEach((linea, numeroLinea) => {
-        this.texto(
-          columnas[indiceColumna].x + 3,
-          this.y - numeroLinea * 10,
-          linea,
-          { tamaño: 8 }
-        );
+    celdas.forEach((celda, indiceColumna) => {
+      const columna = columnas[indiceColumna];
+      celda.lineas.forEach((linea, numeroLinea) => {
+        const opciones = { tamaño: 8 };
+        if (celda.color) opciones.color = celda.color;
+        if (columna.alinear === 'derecha') {
+          this.textoDerecha(
+            columna.x + columna.ancho - 3,
+            this.y - numeroLinea * 10,
+            linea,
+            opciones
+          );
+        } else {
+          this.texto(
+            columna.x + 3,
+            this.y - numeroLinea * 10,
+            linea,
+            opciones
+          );
+        }
       });
     });
 
     this.linea(MARGEN, this.y - altura + 8, ANCHO_PAGINA - MARGEN, this.y - altura + 8);
     this.y -= altura;
+  }
+
+  agregarTarjetas(tarjetas, porFila = 3, alto = 42) {
+    const separacion = 8;
+    const ancho = (ANCHO_UTIL - separacion * (porFila - 1)) / porFila;
+
+    for (let inicio = 0; inicio < tarjetas.length; inicio += porFila) {
+      if (this.y - alto < 52) {
+        this.nuevaPagina();
+      }
+      const fila = tarjetas.slice(inicio, inicio + porFila);
+      fila.forEach((tarjeta, indice) => {
+        const x = MARGEN + indice * (ancho + separacion);
+        this.rectangulo(x, this.y - alto, ancho, alto, '0.98 0.96 0.94 rg');
+        this.texto(x + 8, this.y - 15, String(tarjeta.valor), {
+          fuente: 'F2', tamaño: 14, color: tarjeta.color || COLOR_TEXTO
+        });
+        this.texto(x + 8, this.y - 29, tarjeta.etiqueta, {
+          tamaño: 7.5, color: COLOR_SUAVE
+        });
+      });
+      this.y -= alto + 6;
+    }
+  }
+
+  agregarResumen(resumen) {
+    this.tituloSeccion('Resumen del periodo', 120);
+    this.agregarTarjetas([
+      { etiqueta: 'Articulos registrados', valor: resumen.articulosTotal },
+      { etiqueta: 'Unidades en stock', valor: resumen.totalUnidades },
+      { etiqueta: 'Movimientos del periodo', valor: resumen.total },
+      { etiqueta: 'Entradas (unidades)', valor: resumen.unidadesEntrada, color: COLOR_ENTRADA },
+      { etiqueta: 'Salidas (unidades)', valor: resumen.unidadesSalida, color: COLOR_SALIDA },
+      { etiqueta: 'Ajustes (unidades)', valor: resumen.unidadesAjuste, color: COLOR_AJUSTE }
+    ]);
+    this.y -= 2;
+    this.texto(MARGEN, this.y,
+      'El stock final corresponde al cierre del periodo seleccionado.',
+      { tamaño: 7.5, color: COLOR_SUAVE });
+    this.y -= 16;
+  }
+
+  agregarAnalisis(titulo, grupos, columnas) {
+    this.tituloSeccion(titulo, 50);
+    this.dibujarEncabezadoTabla(columnas);
+
+    if (!grupos.length) {
+      this.texto(MARGEN, this.y, 'No hay informacion para este periodo.',
+        { tamaño: 9, color: COLOR_SUAVE });
+      this.y -= 16;
+      return;
+    }
+
+    grupos.forEach((grupo, indice) => {
+      this.agregarFila(columnas, [
+        grupo.etiqueta,
+        grupo.articulos,
+        grupo.unidades,
+        `${grupo.porcentaje.toFixed(1)}%`,
+        grupo.entradas,
+        grupo.salidas,
+        grupo.ajustes
+      ], indice);
+    });
+    this.y -= 10;
+  }
+
+  agregarGrafica(titulo, filas, sufijo = 'unidades') {
+    if (!filas.length) return;
+
+    this.tituloSeccion(titulo, 24 + filas.length * 17);
+    const maximo = Math.max(1, ...filas.map(fila => Number(fila.valor) || 0));
+    const anchoEtiqueta = 96;
+    const anchoValor = 76;
+    const anchoBarra = ANCHO_UTIL - anchoEtiqueta - anchoValor - 10;
+
+    for (const fila of filas) {
+      if (this.y - 18 < 52) {
+        this.nuevaPagina();
+      }
+      const valor = Number(fila.valor) || 0;
+      const ancho = Math.max(0, Math.round((valor / maximo) * anchoBarra));
+
+      this.texto(MARGEN, this.y, fila.etiqueta, { tamaño: 8.5, color: COLOR_TEXTO });
+      this.rectangulo(
+        MARGEN + anchoEtiqueta, this.y - 2, anchoBarra, 10, '0.93 0.93 0.93 rg'
+      );
+      if (ancho > 0) {
+        this.rectangulo(
+          MARGEN + anchoEtiqueta, this.y - 2, ancho, 10,
+          fila.color || PALETA[0]
+        );
+      }
+      this.texto(
+        MARGEN + anchoEtiqueta + anchoBarra + 8,
+        this.y,
+        `${valor} ${sufijo}`.trim(),
+        { tamaño: 8, color: COLOR_SUAVE }
+      );
+      this.y -= 17;
+    }
+    this.y -= 8;
+  }
+
+  agregarGraficaCategorias(grupos) {
+    this.agregarGrafica(
+      'Unidades en stock por categoria',
+      grupos.map((grupo, indice) => ({
+        etiqueta: grupo.etiqueta,
+        valor: grupo.unidades,
+        color: PALETA[indice % PALETA.length]
+      }))
+    );
+  }
+
+  agregarGraficaMovimientos(resumen) {
+    this.agregarGrafica('Unidades movidas por tipo', [
+      { etiqueta: 'Entradas', valor: resumen.unidadesEntrada, color: COLOR_ENTRADA },
+      { etiqueta: 'Salidas', valor: resumen.unidadesSalida, color: COLOR_SALIDA },
+      { etiqueta: 'Ajustes', valor: resumen.unidadesAjuste, color: COLOR_AJUSTE }
+    ]);
+  }
+
+  agregarDestacados(destacados) {
+    this.tituloSeccion('Top 10 articulos con mas movimiento', 50);
+    if (!destacados.length) {
+      this.texto(MARGEN, this.y, 'No se registraron movimientos en el periodo.',
+        { tamaño: 9, color: COLOR_SUAVE });
+      this.y -= 16;
+      return;
+    }
+
+    this.dibujarEncabezadoTabla(columnasDestacados);
+    destacados.forEach((fila, indice) => {
+      this.agregarFila(columnasDestacados, [
+        fila.codigo,
+        fila.nombre,
+        fila.movimientos,
+        fila.entradas,
+        fila.salidas,
+        fila.unidadesAjuste,
+        fila.stockFinal
+      ], indice);
+    });
+    this.y -= 10;
+  }
+
+  agregarInventario(inventario, resumen) {
+    this.tituloSeccion('Inventario completo al cierre', 60);
+
+    if (!inventario.length) {
+      this.texto(MARGEN, this.y, 'No hay articulos registrados.',
+        { tamaño: 9, color: COLOR_SUAVE });
+      this.y -= 16;
+      return;
+    }
+
+    this.dibujarEncabezadoTabla(columnasInventario);
+    inventario.forEach((fila, indice) => {
+      const ajuste = fila.netoAjuste;
+      const diferencia = fila.diferencia;
+      this.agregarFila(columnasInventario, [
+        fila.codigo,
+        fila.nombre,
+        fila.categoria,
+        fila.tipo,
+        fila.talla || '-',
+        fila.stockInicial,
+        fila.entradas || '-',
+        fila.salidas || '-',
+        ajuste === 0 ? '-' : conSigno(ajuste),
+        fila.stockFinal,
+        diferencia === 0
+          ? '-'
+          : {
+              texto: conSigno(diferencia),
+              color: diferencia > 0 ? COLOR_ENTRADA : COLOR_SALIDA
+            }
+      ], indice);
+    });
+
+    this.y -= 10;
+    this.texto(MARGEN, this.y,
+      `Articulos sin movimiento en el periodo: ${resumen.sinMovimiento}`,
+      { tamaño: 8, color: COLOR_SUAVE });
+    this.y -= 12;
+    this.texto(MARGEN, this.y,
+      `Articulos con stock en cero: ${resumen.stockCero}`,
+      { tamaño: 8, color: COLOR_SUAVE });
+    this.y -= 18;
+  }
+
+  agregarDetalleMovimientos(movimientos) {
+    this.tituloSeccion('Detalle de movimientos', 50);
+
+    if (!movimientos.length) {
+      this.texto(MARGEN, this.y, 'No se registraron movimientos en el periodo.',
+        { tamaño: 9, color: COLOR_SUAVE });
+      this.y -= 16;
+      return;
+    }
+
+    this.dibujarEncabezadoTabla(columnasMovimientos);
+    movimientos.forEach((movimiento, indice) => {
+      this.agregarFila(columnasMovimientos, [
+        formatearFechaBogota(movimiento.fecha),
+        `${movimiento.codigo} - ${movimiento.articulo}`,
+        movimiento.categoria,
+        movimiento.tipo_movimiento,
+        movimiento.stock_anterior,
+        movimiento.stock_posterior,
+        movimiento.usuario,
+        movimiento.motivo || '-'
+      ], indice);
+    });
   }
 
   finalizar() {
@@ -421,21 +819,82 @@ class Pdf {
   }
 }
 
-const columnas = [
-  { titulo: 'Fecha', x: MARGEN, ancho: 72, caracteres: 16 },
-  { titulo: 'Articulo', x: MARGEN + 72, ancho: 140, caracteres: 30 },
-  { titulo: 'Categoria', x: MARGEN + 212, ancho: 62, caracteres: 13 },
-  { titulo: 'Tipo', x: MARGEN + 274, ancho: 45, caracteres: 9 },
-  { titulo: 'Ant.', x: MARGEN + 319, ancho: 32, caracteres: 6 },
-  { titulo: 'Post.', x: MARGEN + 351, ancho: 32, caracteres: 6 },
-  { titulo: 'Registro', x: MARGEN + 383, ancho: 58, caracteres: 12 },
-  { titulo: 'Motivo', x: MARGEN + 441, ancho: 99, caracteres: 21 }
+const columnasCategoria = [
+  { titulo: 'Categoria', x: MARGEN, ancho: 132, caracteres: 22 },
+  { titulo: 'Articulos', x: MARGEN + 132, ancho: 64, alinear: 'derecha' },
+  { titulo: 'Unidades', x: MARGEN + 196, ancho: 78, alinear: 'derecha' },
+  { titulo: '%', x: MARGEN + 274, ancho: 48, alinear: 'derecha' },
+  { titulo: 'Entradas', x: MARGEN + 322, ancho: 70, alinear: 'derecha' },
+  { titulo: 'Salidas', x: MARGEN + 392, ancho: 70, alinear: 'derecha' },
+  { titulo: 'Ajustes', x: MARGEN + 462, ancho: 78, alinear: 'derecha' }
+];
+
+const columnasTipo = [
+  { titulo: 'Tipo', x: MARGEN, ancho: 132, caracteres: 22 },
+  { titulo: 'Articulos', x: MARGEN + 132, ancho: 64, alinear: 'derecha' },
+  { titulo: 'Unidades', x: MARGEN + 196, ancho: 78, alinear: 'derecha' },
+  { titulo: '%', x: MARGEN + 274, ancho: 48, alinear: 'derecha' },
+  { titulo: 'Entradas', x: MARGEN + 322, ancho: 70, alinear: 'derecha' },
+  { titulo: 'Salidas', x: MARGEN + 392, ancho: 70, alinear: 'derecha' },
+  { titulo: 'Ajustes', x: MARGEN + 462, ancho: 78, alinear: 'derecha' }
+];
+
+const columnasDestacados = [
+  { titulo: 'Codigo', x: MARGEN, ancho: 70, caracteres: 14 },
+  { titulo: 'Articulo', x: MARGEN + 70, ancho: 210, caracteres: 44, lineas: 2 },
+  { titulo: 'Movs.', x: MARGEN + 280, ancho: 50, alinear: 'derecha' },
+  { titulo: 'Entradas', x: MARGEN + 330, ancho: 55, alinear: 'derecha' },
+  { titulo: 'Salidas', x: MARGEN + 385, ancho: 55, alinear: 'derecha' },
+  { titulo: 'Ajustes', x: MARGEN + 440, ancho: 50, alinear: 'derecha' },
+  { titulo: 'Final', x: MARGEN + 490, ancho: 50, alinear: 'derecha' }
+];
+
+const columnasInventario = [
+  { titulo: 'Codigo', x: MARGEN, ancho: 64, caracteres: 13, lineas: 2 },
+  { titulo: 'Articulo', x: MARGEN + 64, ancho: 122, caracteres: 26, lineas: 2 },
+  { titulo: 'Categoria', x: MARGEN + 186, ancho: 62, caracteres: 13, lineas: 1 },
+  { titulo: 'Tipo', x: MARGEN + 248, ancho: 52, caracteres: 11, lineas: 1 },
+  { titulo: 'Talla', x: MARGEN + 300, ancho: 34, caracteres: 7, lineas: 1 },
+  { titulo: 'Inic.', x: MARGEN + 334, ancho: 32, alinear: 'derecha' },
+  { titulo: 'Ent.', x: MARGEN + 366, ancho: 32, alinear: 'derecha' },
+  { titulo: 'Sal.', x: MARGEN + 398, ancho: 32, alinear: 'derecha' },
+  { titulo: 'Aju.', x: MARGEN + 430, ancho: 34, alinear: 'derecha' },
+  { titulo: 'Final', x: MARGEN + 464, ancho: 38, alinear: 'derecha' },
+  { titulo: 'Dif.', x: MARGEN + 502, ancho: 38, alinear: 'derecha' }
+];
+
+const columnasMovimientos = [
+  { titulo: 'Fecha', x: MARGEN, ancho: 72, caracteres: 16, lineas: 2 },
+  { titulo: 'Articulo', x: MARGEN + 72, ancho: 140, caracteres: 30, lineas: 3 },
+  { titulo: 'Categoria', x: MARGEN + 212, ancho: 62, caracteres: 13, lineas: 2 },
+  { titulo: 'Tipo', x: MARGEN + 274, ancho: 45, caracteres: 9, lineas: 2 },
+  { titulo: 'Ant.', x: MARGEN + 319, ancho: 32, alinear: 'derecha' },
+  { titulo: 'Post.', x: MARGEN + 351, ancho: 32, alinear: 'derecha' },
+  { titulo: 'Registro', x: MARGEN + 383, ancho: 58, caracteres: 12, lineas: 2 },
+  { titulo: 'Motivo', x: MARGEN + 441, ancho: 99, caracteres: 21, lineas: 3 }
 ];
 
 export async function generarReportePdf({ desde, hasta, nombreUsuario }) {
   const rango = validarRango(desde, hasta);
-  const movimientos = await consultarMovimientos(rango);
-  const resumen = calcularResumen(movimientos);
+  const [articulos, movimientos, netos] = await Promise.all([
+    consultarArticulos(),
+    consultarMovimientos(rango),
+    consultarNetosPosteriores(rango)
+  ]);
+
+  const inventario = calcularInventario(articulos, movimientos, netos);
+  const resumen = calcularResumen(movimientos, inventario);
+  const categorias = resumirPorCampo(inventario, 'categoria');
+  const tipos = resumirPorCampo(inventario, 'tipo');
+  const destacados = inventario
+    .filter(fila => fila.movimientos > 0)
+    .sort((a, b) =>
+      b.movimientos - a.movimientos ||
+      b.unidadesMovidas - a.unidadesMovidas ||
+      a.codigo.localeCompare(b.codigo)
+    )
+    .slice(0, 10);
+
   const pdf = new Pdf({
     desde: rango.desde,
     hasta: rango.hasta,
@@ -444,7 +903,13 @@ export async function generarReportePdf({ desde, hasta, nombreUsuario }) {
   });
 
   pdf.agregarResumen(resumen);
-  movimientos.forEach((movimiento, indice) => pdf.agregarMovimiento(movimiento, indice));
+  pdf.agregarAnalisis('Analisis por categoria', categorias, columnasCategoria);
+  pdf.agregarGraficaCategorias(categorias);
+  pdf.agregarAnalisis('Analisis por tipo', tipos, columnasTipo);
+  pdf.agregarGraficaMovimientos(resumen);
+  pdf.agregarDestacados(destacados);
+  pdf.agregarInventario(inventario, resumen);
+  pdf.agregarDetalleMovimientos(movimientos);
 
   return pdf.finalizar();
 }
