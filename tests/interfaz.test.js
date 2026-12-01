@@ -63,6 +63,17 @@ test('los formularios se refrescan aunque la redirección repita el mismo hash',
   assert.match(app, /manejarRuta\(\)/);
 });
 
+test('la administración muestra el estado de la copia en Google Sheets', () => {
+  assert.match(app, /Copia en Google Sheets/);
+  assert.match(app, /api\('\/api\/hoja'\)/);
+  assert.match(app, /Sincronizar todo ahora/);
+  assert.match(app, /insignia-ok/);
+  assert.match(app, /pendientes/);
+
+  assert.match(estilos, /\.insignia-ok\s*\{/);
+  assert.match(estilos, /\.aviso-pendientes\s*\{/);
+});
+
 test('el panel principal muestra cantidades por categoría y su gráfica al lado', () => {
   assert.match(app, /function contarPorCategoria/);
   assert.match(app, /function graficoPorCategoria/);

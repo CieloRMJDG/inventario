@@ -101,6 +101,50 @@ nunca borra ni sobrescribe. Sin `--confirmar` solo simula y no escribe nada. Si 
 destino es PostgreSQL, actualiza las secuencias para que los siguientes registros no
 repitan ids.
 
+## Copia en Google Sheets
+
+Además de la base de datos, cada artículo y cada movimiento se copian a una hoja de
+Google. La hoja es una **copia legible de respaldo**: la base sigue siendo la fuente
+principal y un fallo de Google nunca impide guardar en el inventario. Si una copia falla,
+el cambio queda pendiente y se recupera con **Administrar usuarios > Copia en Google
+Sheets > Sincronizar todo ahora**.
+
+La hoja tiene dos pestañas:
+
+- **Inventario**: id, código, nombre, descripción, categoría, tipo, talla, stock inicial,
+  stock actual y fecha de actualización.
+- **Movimientos**: id, fecha, código, artículo, categoría, tipo de movimiento, stock
+  anterior, stock posterior, motivo y usuario.
+
+### Conectar la hoja (una sola vez)
+
+1. Crea una hoja de cálculo nueva en https://sheets.google.com.
+2. Abre **Extensiones > Apps Script**.
+3. Borra el contenido del editor y pega el archivo `google-sheets/Codigo.gs` de este
+   repositorio.
+4. En Apps Script abre **Configuración del proyecto > Propiedades del script** y agrega
+   una propiedad llamada `SECRETO` con una frase larga y aleatoria (por ejemplo, 40
+   caracteres). No la compartas ni la pongas en GitHub.
+5. Pulsa **Implementar > Nueva implementación > Aplicación web**.
+   - **Ejecutar como**: yo.
+   - **Quién tiene acceso**: cualquiera.
+   - Copia la URL que termina en `/exec`.
+6. En **Vercel > Settings > Environment Variables** agrega:
+   - `GOOGLE_SHEETS_URL` = la URL `/exec` del paso anterior.
+   - `GOOGLE_SHEETS_SECRET` = exactamente el mismo valor de `SECRETO`.
+7. Vuelve a desplegar para que Vercel tome las variables.
+8. Entra como administrador, abre **Administrar usuarios > Copia en Google Sheets** y
+   pulsa **Sincronizar todo ahora** para crear las pestañas y copiar lo que ya existe.
+
+Desde ese momento, al guardar un artículo, editarlo o registrar una entrada, salida o
+ajuste, la fila correspondiente se actualiza o se agrega automáticamente en la hoja. La
+sincronización completa reescribe las dos pestañas y limpia los pendientes; úsala después
+de un fallo de conexión o para reparar la copia.
+
+Los endpoints son `GET /api/hoja` (estado, solo administrador) y `POST /api/hoja`
+(sincronización completa, solo administrador). El secreto y la URL de Google nunca se
+envían al navegador.
+
 ## Despliegue 100% en Vercel (plan gratuito)
 
 El frontend estático vive en `public/` y la API son funciones serverless en `api/`.

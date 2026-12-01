@@ -34,7 +34,7 @@ export async function registrarMovimiento(datos, usuarioId) {
     throw new ErrorMovimiento('Escribe el motivo del ajuste.');
   }
 
-  await db.transaction(async transaccion => {
+  return db.transaction(async transaccion => {
     const articulo = await transaccion.get(
       'SELECT id, stock_actual FROM articulos WHERE codigo = ?',
       [codigo]
@@ -72,11 +72,14 @@ export async function registrarMovimiento(datos, usuarioId) {
       [posterior, articulo.id]
     );
 
-    await transaccion.run(`
+    const creado = await transaccion.get(`
       INSERT INTO movimientos (
         articulo_id, usuario_id, tipo_movimiento,
         stock_anterior, stock_posterior, motivo
       ) VALUES (?, ?, ?, ?, ?, ?)
+      RETURNING id
     `, [articulo.id, usuarioId, tipo, anterior, posterior, motivo]);
+
+    return creado.id;
   });
 }
