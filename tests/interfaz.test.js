@@ -4,6 +4,9 @@ import { test } from 'node:test';
 
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const estilos = readFileSync(new URL('../public/estilos.css', import.meta.url), 'utf8');
+const index = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const manifiesto = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'));
+const icono = readFileSync(new URL('../public/icono-app.svg', import.meta.url), 'utf8');
 
 test('la tabla abre editar y esa pantalla muestra editar y mover stock juntos', () => {
   assert.match(app, /class="boton-editar" data-editar=/);
@@ -86,4 +89,20 @@ test('el panel principal muestra cantidades por categoría y su gráfica al lado
   assert.match(estilos, /\.panel-resumen\s*\{/);
   assert.match(estilos, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
   assert.match(estilos, /\.grafica-donut\s*\{/);
+});
+
+test('la app web expone icono y manifiesto instalable', () => {
+  assert.match(index, /<link rel="icon" href="\/icono-app\.svg" type="image\/svg\+xml">/);
+  assert.match(index, /<link rel="apple-touch-icon" href="\/icono-app\.svg">/);
+  assert.match(index, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  assert.match(index, /<meta name="theme-color" content="#e96657">/);
+
+  assert.equal(manifiesto.short_name, 'Inventario');
+  assert.equal(manifiesto.display, 'standalone');
+  assert.equal(manifiesto.start_url, '/');
+  assert.ok(Array.isArray(manifiesto.icons) && manifiesto.icons.length >= 1);
+  assert.equal(manifiesto.icons[0].src, '/icono-app.svg');
+
+  assert.match(icono, /<svg/);
+  assert.match(icono, /#e96657|#cf5145|#f2856f/);
 });

@@ -1,0 +1,17 @@
+{
+  "name": "Bodegas Stake - Inventario",
+  "short_name": "Inventario",
+  "description": "Control de inventario con copia automática en Google Sheets.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff8f1",
+  "theme_color": "#e96657",
+  "icons": [
+    {
+      "src": "/icono-app.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
