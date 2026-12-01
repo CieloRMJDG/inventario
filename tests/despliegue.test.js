@@ -16,6 +16,16 @@ test('las rutas anidadas de usuarios tienen su propia función en Vercel', () =>
   assert.match(leer('manejador-vercel.js'), /manejarSolicitud/);
 });
 
+test('la creación del esquema PostgreSQL se serializa entre instancias', () => {
+  // Vercel arranca varias funciones a la vez. Sin la llave de asesoría,
+  // dos CREATE TABLE IF NOT EXISTS pueden chocar en pg_type_typname_nsp_index.
+  const codigo = leer('db.js');
+  assert.match(codigo, /pg_advisory_xact_lock/);
+  assert.match(codigo, /await pool\.connect\(\)/);
+  assert.match(codigo, /await cliente\.query\('BEGIN'\)/);
+  assert.match(codigo, /await cliente\.query\('COMMIT'\)/);
+});
+
 test('la copia de Google Sheets usa Apps Script con secreto y reescritura completa', () => {
   const appsScript = leer('google-sheets', 'Codigo.gs');
   const sincronizacion = leer('hoja-google.js');

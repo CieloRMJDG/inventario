@@ -166,7 +166,17 @@ function inicializarSqlite() {
 
 async function inicializarPostgres() {
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  await pool.query(`
+  const cliente = await pool.connect();
+
+  try {
+    await cliente.query('BEGIN');
+    // Vercel puede arrancar varias instancias al mismo tiempo. Sin esta llave,
+    // dos CREATE TABLE IF NOT EXISTS simultáneos compiten por el mismo tipo en
+    // pg_type y una de las instancias falla. La llave se libera al terminar la
+    // transacción, incluso si la función se cae.
+    await cliente.query('SELECT pg_advisory_xact_lock(727274001)');
+
+    await cliente.query(`
     CREATE TABLE IF NOT EXISTS categorias (
       id SERIAL PRIMARY KEY,
       nombre TEXT NOT NULL UNIQUE
@@ -237,19 +247,27 @@ async function inicializarPostgres() {
     );
   `);
 
-  const columnaDescripcion = await pool.query(`
-    SELECT 1 FROM information_schema.columns
-    WHERE table_name = 'articulos' AND column_name = 'descripcion'
-  `);
-  if (columnaDescripcion.rowCount === 0) {
-    await pool.query("ALTER TABLE articulos ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''");
-  }
+    const columnaDescripcion = await cliente.query(`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_name = 'articulos' AND column_name = 'descripcion'
+    `);
+    if (columnaDescripcion.rowCount === 0) {
+      await cliente.query("ALTER TABLE articulos ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''");
+    }
 
-  for (const nombre of categoriasIniciales) {
-    await pool.query(
-      'INSERT INTO categorias (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING',
-      [nombre]
-    );
+    for (const nombre of categoriasIniciales) {
+      await cliente.query(
+        'INSERT INTO categorias (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING',
+        [nombre]
+      );
+    }
+
+    await cliente.query('COMMIT');
+  } catch (error) {
+    await cliente.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    cliente.release();
   }
 }
 
