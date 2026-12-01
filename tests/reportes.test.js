@@ -8,7 +8,7 @@ const directorioTemporal = mkdtempSync(join(tmpdir(), 'inventario-reportes-'));
 process.env.DATABASE_PATH = join(directorioTemporal, 'inventario.sqlite');
 
 const { db } = await import('../db.js');
-const { generarReportePdf, validarRango } = await import('../reportes.js');
+const { generarReportePdf, generarReporteExcel, validarRango } = await import('../reportes.js');
 
 after(async () => {
   await db.close();
@@ -105,6 +105,39 @@ test('genera un PDF con los movimientos del rango y excluye los de otras fechas'
       `El objeto ${indice + 1} no está en la posición indicada por xref.`
     );
   });
+});
+
+test('genera un Excel con hojas y datos del rango', async () => {
+  const excel = await generarReporteExcel({
+    desde: '2026-11-26',
+    hasta: '2026-11-26',
+    nombreUsuario: 'Usuario Reporte'
+  });
+  assert.ok(Buffer.isBuffer(excel));
+  assert.equal(excel.subarray(0, 2).toString('latin1'), 'PK');
+
+  const { inflateRawSync } = await import('node:zlib');
+  const archivos = new Map();
+  let offset = 0;
+  while (offset + 30 <= excel.length && excel.readUInt32LE(offset) === 0x04034b50) {
+    const nombreLen = excel.readUInt16LE(offset + 26);
+    const extraLen = excel.readUInt16LE(offset + 28);
+    const comprimidoLen = excel.readUInt32LE(offset + 18);
+    const nombre = excel.subarray(offset + 30, offset + 30 + nombreLen).toString('utf8');
+    const datos = excel.subarray(offset + 30 + nombreLen + extraLen, offset + 30 + nombreLen + extraLen + comprimidoLen);
+    archivos.set(nombre, inflateRawSync(datos).toString('utf8'));
+    offset += 30 + nombreLen + extraLen + comprimidoLen;
+  }
+
+  assert.ok(archivos.has('xl/workbook.xml'));
+  assert.ok(archivos.has('xl/worksheets/sheet1.xml'));
+  const workbook = archivos.get('xl/workbook.xml');
+  assert.ok(workbook.includes('Resumen'));
+  assert.ok(workbook.includes('Inventario'));
+  assert.ok(workbook.includes('Movimientos'));
+  const inventario = archivos.get('xl/worksheets/sheet2.xml');
+  assert.ok(inventario.includes('REP-1'));
+  assert.ok(inventario.includes('SINMOV'));
 });
 
 test('valida el formato y el orden de las fechas', () => {

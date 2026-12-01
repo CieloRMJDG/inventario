@@ -1,6 +1,8 @@
-// Generador de reportes PDF sin dependencias externas.
-// El PDF usa Helvetica con WinAnsiEncoding, suficiente para español.
+// Generadores de reportes sin dependencias externas.
+// PDF: administrativo, con gráficas y resumen visual.
+// Excel: libro .xlsx con datos tabulares para análisis.
 
+import { deflateRawSync } from 'node:zlib';
 import { db, esPostgres } from './db.js';
 
 const LIMITE_MOVIMIENTOS = 10000;
@@ -912,4 +914,279 @@ export async function generarReportePdf({ desde, hasta, nombreUsuario }) {
   pdf.agregarDetalleMovimientos(movimientos);
 
   return pdf.finalizar();
+}
+
+function escaparXml(valor) {
+  return String(valor ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function columnaExcel(indice) {
+  let n = indice + 1;
+  let letras = '';
+  while (n > 0) {
+    const resto = (n - 1) % 26;
+    letras = String.fromCharCode(65 + resto) + letras;
+    n = Math.floor((n - 1) / 26);
+  }
+  return letras;
+}
+
+function celdaExcel(fila, columna, valor, estilo = 0) {
+  const ref = `${columnaExcel(columna)}${fila}`;
+  const s = estilo ? ` s="${estilo}"` : '';
+  if (typeof valor === 'number' && Number.isFinite(valor)) {
+    return `<c r="${ref}"${s}><v>${valor}</v></c>`;
+  }
+  const texto = escaparXml(valor ?? '');
+  return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${texto}</t></is></c>`;
+}
+
+function filaExcel(numeroFila, valores, estilos = []) {
+  const celdas = valores.map((valor, indice) =>
+    celdaExcel(numeroFila, indice, valor, estilos[indice] || 0)
+  ).join('');
+  return `<row r="${numeroFila}">${celdas}</row>`;
+}
+
+function hojaXml(filas, anchos = []) {
+  const cols = anchos.length
+    ? `<cols>${anchos.map((ancho, i) =>
+        `<col min="${i + 1}" max="${i + 1}" width="${ancho}" customWidth="1"/>`
+      ).join('')}</cols>`
+    : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `${cols}<sheetData>${filas.join('')}</sheetData></worksheet>`;
+}
+
+const CRC32_TABLA = (() => {
+  const tabla = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let c = i;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    tabla[i] = c >>> 0;
+  }
+  return tabla;
+})();
+
+function crc32(buffer) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buffer.length; i += 1) {
+    c = CRC32_TABLA[(c ^ buffer[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function fechaZip(date = new Date()) {
+  const anio = Math.max(1980, date.getFullYear());
+  const mes = date.getMonth() + 1;
+  const dia = date.getDate();
+  const hora = date.getHours();
+  const min = date.getMinutes();
+  const seg = Math.floor(date.getSeconds() / 2);
+  const dos = ((anio - 1980) << 9) | (mes << 5) | dia;
+  const tiempo = (hora << 11) | (min << 5) | seg;
+  return { tiempo, dos };
+}
+
+function crearZip(archivos) {
+  const local = [];
+  const central = [];
+  let offset = 0;
+  const { tiempo, dos } = fechaZip();
+
+  for (const archivo of archivos) {
+    const nombre = Buffer.from(archivo.nombre, 'utf8');
+    const datos = Buffer.isBuffer(archivo.contenido)
+      ? archivo.contenido
+      : Buffer.from(archivo.contenido, 'utf8');
+    const comprimido = deflateRawSync(datos);
+    const crc = crc32(datos);
+
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0, 6);
+    localHeader.writeUInt16LE(8, 8);
+    localHeader.writeUInt16LE(tiempo, 10);
+    localHeader.writeUInt16LE(dos, 12);
+    localHeader.writeUInt32LE(crc, 14);
+    localHeader.writeUInt32LE(comprimido.length, 18);
+    localHeader.writeUInt32LE(datos.length, 22);
+    localHeader.writeUInt16LE(nombre.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+    local.push(localHeader, nombre, comprimido);
+
+    const centralHeader = Buffer.alloc(46);
+    centralHeader.writeUInt32LE(0x02014b50, 0);
+    centralHeader.writeUInt16LE(20, 4);
+    centralHeader.writeUInt16LE(20, 6);
+    centralHeader.writeUInt16LE(0, 8);
+    centralHeader.writeUInt16LE(8, 10);
+    centralHeader.writeUInt16LE(tiempo, 12);
+    centralHeader.writeUInt16LE(dos, 14);
+    centralHeader.writeUInt32LE(crc, 16);
+    centralHeader.writeUInt32LE(comprimido.length, 20);
+    centralHeader.writeUInt32LE(datos.length, 24);
+    centralHeader.writeUInt16LE(nombre.length, 28);
+    centralHeader.writeUInt16LE(0, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(offset, 42);
+    central.push(centralHeader, nombre);
+
+    offset += localHeader.length + nombre.length + comprimido.length;
+  }
+
+  const centralBuffer = Buffer.concat(central);
+  const fin = Buffer.alloc(22);
+  fin.writeUInt32LE(0x06054b50, 0);
+  fin.writeUInt16LE(0, 4);
+  fin.writeUInt16LE(0, 6);
+  fin.writeUInt16LE(archivos.length, 8);
+  fin.writeUInt16LE(archivos.length, 10);
+  fin.writeUInt32LE(centralBuffer.length, 12);
+  fin.writeUInt32LE(offset, 16);
+
+  return Buffer.concat([...local, centralBuffer, fin]);
+}
+
+function estilosXlsx() {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<fonts count="2">` +
+    `<font><sz val="11"/><name val="Calibri"/></font>` +
+    `<font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFFFFFFF"/></font>` +
+    `</fonts>` +
+    `<fills count="3">` +
+    `<fill><patternFill patternType="none"/></fill>` +
+    `<fill><patternFill patternType="gray125"/></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFE96657"/><bgColor indexed="64"/></patternFill></fill>` +
+    `</fills>` +
+    `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+    `<cellXfs count="2">` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+    `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
+    `</cellXfs></styleSheet>`;
+}
+
+function libroXlsx(hojas) {
+  const sheetXml = hojas.map((hoja, i) =>
+    `<sheet name="${escaparXml(hoja.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`
+  ).join('');
+  const rels = hojas.map((_, i) =>
+    `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
+  ).join('');
+  const contentTypes = hojas.map((_, i) =>
+    `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+  ).join('');
+
+  return crearZip([
+    { nombre: '[Content_Types].xml', contenido:
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      `<Default Extension="xml" ContentType="application/xml"/>` +
+      `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+      `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+      contentTypes + `</Types>` },
+    { nombre: '_rels/.rels', contenido:
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+      `</Relationships>` },
+    { nombre: 'xl/workbook.xml', contenido:
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+      `<sheets>${sheetXml}</sheets></workbook>` },
+    { nombre: 'xl/_rels/workbook.xml.rels', contenido:
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      rels +
+      `<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+      `</Relationships>` },
+    { nombre: 'xl/styles.xml', contenido: estilosXlsx() },
+    ...hojas.map((hoja, i) => ({ nombre: `xl/worksheets/sheet${i + 1}.xml`, contenido: hoja.xml }))
+  ]);
+}
+
+export async function generarReporteExcel({ desde, hasta, nombreUsuario }) {
+  const rango = validarRango(desde, hasta);
+  const [articulos, movimientos, netos] = await Promise.all([
+    consultarArticulos(),
+    consultarMovimientos(rango),
+    consultarNetosPosteriores(rango)
+  ]);
+
+  const inventario = calcularInventario(articulos, movimientos, netos);
+  const resumen = calcularResumen(movimientos, inventario);
+  const categorias = resumirPorCampo(inventario, 'categoria');
+  const tipos = resumirPorCampo(inventario, 'tipo');
+
+  const encabezado = (cols) => cols.map(() => 1);
+  const filasResumen = [
+    filaExcel(1, ['Reporte de inventario'], [1]),
+    filaExcel(2, ['Desde', rango.desde]),
+    filaExcel(3, ['Hasta', rango.hasta]),
+    filaExcel(4, ['Generado por', nombreUsuario || 'Inventario']),
+    filaExcel(5, ['Generado en', formatearFechaBogota(new Date())]),
+    filaExcel(6, []),
+    filaExcel(7, ['Métrica', 'Valor'], [1, 1]),
+    filaExcel(8, ['Artículos registrados', resumen.articulosTotal]),
+    filaExcel(9, ['Unidades en stock', resumen.totalUnidades]),
+    filaExcel(10, ['Movimientos del periodo', resumen.total]),
+    filaExcel(11, ['Entradas (unidades)', resumen.unidadesEntrada]),
+    filaExcel(12, ['Salidas (unidades)', resumen.unidadesSalida]),
+    filaExcel(13, ['Ajustes (unidades)', resumen.unidadesAjuste]),
+    filaExcel(14, ['Artículos con movimiento', resumen.articulos]),
+    filaExcel(15, ['Artículos sin movimiento', resumen.sinMovimiento]),
+    filaExcel(16, ['Artículos con stock en cero', resumen.stockCero])
+  ];
+
+  const columnasInventarioExcel = ['Código', 'Artículo', 'Categoría', 'Tipo', 'Talla', 'Stock inicial', 'Entradas', 'Salidas', 'Ajuste neto', 'Stock final', 'Diferencia', 'Movimientos'];
+  const filasInventario = [
+    filaExcel(1, columnasInventarioExcel, encabezado(columnasInventarioExcel)),
+    ...inventario.map((fila, i) => filaExcel(i + 2, [
+      fila.codigo, fila.nombre, fila.categoria, fila.tipo, fila.talla || '',
+      fila.stockInicial, fila.entradas, fila.salidas, fila.netoAjuste,
+      fila.stockFinal, fila.diferencia, fila.movimientos
+    ]))
+  ];
+
+  const columnasMovExcel = ['Fecha', 'Código', 'Artículo', 'Categoría', 'Tipo movimiento', 'Stock anterior', 'Stock posterior', 'Diferencia', 'Usuario', 'Motivo'];
+  const filasMovimientos = [
+    filaExcel(1, columnasMovExcel, encabezado(columnasMovExcel)),
+    ...movimientos.map((m, i) => filaExcel(i + 2, [
+      formatearFechaBogota(m.fecha), m.codigo, m.articulo, m.categoria,
+      m.tipo_movimiento, numeroSeguro(m.stock_anterior), numeroSeguro(m.stock_posterior),
+      numeroSeguro(m.stock_posterior) - numeroSeguro(m.stock_anterior),
+      m.usuario, m.motivo || ''
+    ]))
+  ];
+
+  const columnasGrupo = ['Grupo', 'Artículos', 'Unidades', 'Porcentaje', 'Entradas', 'Salidas', 'Ajustes'];
+  const filasCategoria = [
+    filaExcel(1, columnasGrupo.map(c => c === 'Grupo' ? 'Categoría' : c), encabezado(columnasGrupo)),
+    ...categorias.map((g, i) => filaExcel(i + 2, [g.etiqueta, g.articulos, g.unidades, `${g.porcentaje.toFixed(1)}%`, g.entradas, g.salidas, g.ajustes]))
+  ];
+  const filasTipo = [
+    filaExcel(1, columnasGrupo.map(c => c === 'Grupo' ? 'Tipo' : c), encabezado(columnasGrupo)),
+    ...tipos.map((g, i) => filaExcel(i + 2, [g.etiqueta, g.articulos, g.unidades, `${g.porcentaje.toFixed(1)}%`, g.entradas, g.salidas, g.ajustes]))
+  ];
+
+  return libroXlsx([
+    { nombre: 'Resumen', xml: hojaXml(filasResumen, [34, 24]) },
+    { nombre: 'Inventario', xml: hojaXml(filasInventario, [16, 30, 18, 16, 10, 12, 10, 10, 12, 12, 12, 12]) },
+    { nombre: 'Movimientos', xml: hojaXml(filasMovimientos, [18, 16, 28, 16, 14, 12, 12, 12, 18, 34]) },
+    { nombre: 'Por categoria', xml: hojaXml(filasCategoria, [22, 12, 12, 12, 12, 12, 12]) },
+    { nombre: 'Por tipo', xml: hojaXml(filasTipo, [22, 12, 12, 12, 12, 12, 12]) }
+  ]);
 }

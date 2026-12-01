@@ -18,7 +18,7 @@ import {
 } from './sesiones.js';
 import { guardarArticulo, editarArticulo, ErrorArticulo } from './articulos.js';
 import { registrarMovimiento, ErrorMovimiento } from './movimientos.js';
-import { generarReportePdf, ErrorReporte } from './reportes.js';
+import { generarReportePdf, generarReporteExcel, ErrorReporte } from './reportes.js';
 import { generarRespaldo } from './respaldo.js';
 import { restaurarArticulos } from './restaurar-articulos.js';
 import {
@@ -241,13 +241,25 @@ export async function manejarSolicitud(solicitud, respuesta) {
     }
 
     if (solicitud.method === 'GET' && ruta === '/api/reportes') {
-      const pdf = await generarReportePdf({
-        desde: url.searchParams.get('desde'),
-        hasta: url.searchParams.get('hasta'),
-        nombreUsuario: usuario.nombre
-      });
-      const nombreArchivo =
-        `reporte-inventario-${url.searchParams.get('desde')}-a-${url.searchParams.get('hasta')}.pdf`;
+      const formato = (url.searchParams.get('formato') || 'pdf').toLower();
+      const desde = url.searchParams.get('desde');
+      const hasta = url.searchParams.get('hasta');
+      const nombreUsuario = usuario.nombre;
+      if (formato === 'excel' || formato === 'xlsx') {
+        const excel = await generarReporteExcel({ desde, hasta, nombreUsuario });
+        const nombreArchivo = `reporte-inventario-${desde}-a-${hasta}.xlsx`;
+        respuesta.writeHead(200, {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': `attachment; filename="${nombreArchivo}"`,
+          'Content-Length': excel.length
+        });
+        return respuesta.end(excel);
+      }
+      if (formato !== 'pdf') {
+        throw new ErrorSolicitud('El formato de reporte no es válido. Usa pdf o excel.');
+      }
+      const pdf = await generarReportePdf({ desde, hasta, nombreUsuario });
+      const nombreArchivo = `reporte-inventario-${desde}-a-${hasta}.pdf`;
       return responderPdf(respuesta, pdf, nombreArchivo);
     }
 

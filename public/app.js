@@ -68,8 +68,8 @@ async function descargarRespaldo() {
   setTimeout(() => URL.revokeObjectURL(enlaceDescarga), 1000);
 }
 
-async function descargarReporte(desde, hasta) {
-  const consulta = new URLSearchParams({ desde, hasta });
+async function descargarReporte(desde, hasta, formato = 'pdf') {
+  const consulta = new URLSearchParams({ desde, hasta, formato });
   const respuesta = await fetch(`${apiBase}/api/reportes?${consulta}`, {
     credentials: 'include'
   });
@@ -79,16 +79,20 @@ async function descargarReporte(desde, hasta) {
     throw new Error(contenido.error || 'No se pudo generar el reporte.');
   }
 
-  const tipo = respuesta.headers.get('content-type') || '';
-  if (!tipo.includes('application/pdf')) {
-    throw new Error('El servidor no devolvió un PDF.');
+  const tipo = (respuesta.headers.get('content-type') || '').toLowerCase();
+  const tiposEsperados = formato === 'excel'
+    ? ['spreadsheetml.sheet', 'application/vnd.openxmlformats']
+    : ['application/pdf'];
+  if (!tiposEsperados.some(esperado => tipo.includes(esperado))) {
+    throw new Error(`El servidor no devolvió un archivo ${formato.toUpperCase()}.`);
   }
 
+  const extension = formato === 'excel' ? 'xlsx' : 'pdf';
   const blob = await respuesta.blob();
   const enlaceDescarga = URL.createObjectURL(blob);
   const ancla = document.createElement('a');
   ancla.href = enlaceDescarga;
-  ancla.download = `reporte-inventario-${desde}-a-${hasta}.pdf`;
+  ancla.download = `reporte-inventario-${desde}-a-${hasta}.${extension}`;
   document.body.appendChild(ancla);
   ancla.click();
   ancla.remove();
@@ -270,7 +274,7 @@ function renderizarArticulos(usuario, articulos) {
     <nav class="acciones" aria-label="Acciones del inventario">
       <a class="boton" href="${enlace('/inventario/nuevo')}">+ Agregar artículo</a>
       <a class="boton boton-secundario" href="${enlace('/inventario/historial')}">Historial</a>
-      <a class="boton boton-secundario" href="${enlace('/reportes')}">Reportes PDF</a>
+      <a class="boton boton-secundario" href="${enlace('/reportes')}">Reportes</a>
       ${usuario.perfil === 'administrador'
         ? `<a class="boton boton-secundario" href="${enlace('/usuarios')}">Administrar usuarios</a>`
         : ''}
@@ -783,11 +787,11 @@ async function renderizarHistorial() {
 async function renderizarReportes(usuario) {
   const hoy = fechaLocalColombia();
 
-  pagina('Reportes PDF', `
+  pagina('Reportes', `
     <header class="introduccion-formulario">
       <p class="etiqueta-seccion">Reportes</p>
-      <h1>Reportes PDF</h1>
-      <p>Genera un PDF con el inventario completo al cierre, el resumen por categoría y tipo, los artículos con más movimiento y el detalle de cada registro entre dos fechas.</p>
+      <h1>Reportes</h1>
+      <p>Elige el formato según lo que necesites: <strong>PDF administrativo</strong> para compartir un resumen visual, o <strong>Excel</strong> para analizar datos con filtros y cálculos.</p>
     </header>
     <form id="formulario-reporte" class="formulario-articulo formulario-reporte">
       <label class="campo">Desde
@@ -796,8 +800,19 @@ async function renderizarReportes(usuario) {
       <label class="campo">Hasta
         <input name="hasta" type="date" value="${hoy}" required>
       </label>
+      <fieldset class="campo campo-formato-reporte">
+        <legend>Formato</legend>
+        <label class="opcion-formato">
+          <input type="radio" name="formato" value="pdf" checked>
+          <span><strong>PDF administrativo</strong><small>Gráficas, resumen ejecutivo e inventario listo para presentar.</small></span>
+        </label>
+        <label class="opcion-formato">
+          <input type="radio" name="formato" value="excel">
+          <span><strong>Excel de datos</strong><small>Hojas separadas con inventario, movimientos y análisis para trabajar.</small></span>
+        </label>
+      </fieldset>
       <div class="acciones-formulario">
-        <button type="submit">Generar PDF</button>
+        <button type="submit" id="boton-generar-reporte">Generar PDF</button>
       </div>
     </form>
     <p id="estado-reporte" class="reporte-estado" role="status" aria-live="polite"></p>
@@ -888,6 +903,13 @@ app.addEventListener('submit', async evento => {
   }
 });
 
+app.addEventListener('change', evento => {
+  const radio = evento.target.closest('#formulario-reporte input[name="formato"]');
+  if (!radio) return;
+  const boton = document.querySelector('#boton-generar-reporte');
+  if (boton) boton.textContent = radio.value === 'excel' ? 'Generar Excel' : 'Generar PDF';
+});
+
 app.addEventListener('submit', async evento => {
   const formulario = evento.target.closest('#formulario-reporte');
   if (!formulario) return;
@@ -896,12 +918,14 @@ app.addEventListener('submit', async evento => {
   const estado = document.querySelector('#estado-reporte');
   const boton = formulario.querySelector('button[type="submit"]');
   const datos = Object.fromEntries(new FormData(formulario).entries());
+  const formato = datos.formato === 'excel' ? 'excel' : 'pdf';
+  const etiqueta = formato === 'excel' ? 'Excel' : 'PDF';
 
   try {
-    estado.textContent = 'Generando reporte...';
+    estado.textContent = `Generando ${etiqueta}...`;
     boton.disabled = true;
-    await descargarReporte(datos.desde, datos.hasta);
-    estado.textContent = 'PDF descargado correctamente.';
+    await descargarReporte(datos.desde, datos.hasta, formato);
+    estado.textContent = `${etiqueta} descargado correctamente.`;
   } catch (error) {
     estado.textContent = error.message;
   } finally {

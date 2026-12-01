@@ -77,6 +77,18 @@ test('la administración muestra el estado de la copia en Google Sheets', () => 
   assert.match(estilos, /\.aviso-pendientes\s*\{/);
 });
 
+test('los reportes permiten elegir PDF administrativo o Excel', () => {
+  assert.match(app, /name="formato"/);
+  assert.match(app, /value="pdf"/);
+  assert.match(app, /value="excel"/);
+  assert.match(app, /PDF administrativo/);
+  assert.match(app, /Excel de datos/);
+  assert.match(app, /descargarReporte\(datos\.desde, datos\.hasta, formato\)/);
+  assert.match(app, /formato === 'excel' \? 'xlsx' : 'pdf'/);
+  assert.match(estilos, /\.campo-formato-reporte\s*\{/);
+  assert.match(estilos, /\.opcion-formato\s*\{/);
+});
+
 test('el panel principal muestra cantidades por categoría y su gráfica al lado', () => {
   assert.match(app, /function contarPorCategoria/);
   assert.match(app, /function graficoPorCategoria/);
