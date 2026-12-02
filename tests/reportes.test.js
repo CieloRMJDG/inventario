@@ -8,7 +8,13 @@ const directorioTemporal = mkdtempSync(join(tmpdir(), 'inventario-reportes-'));
 process.env.DATABASE_PATH = join(directorioTemporal, 'inventario.sqlite');
 
 const { db } = await import('../db.js');
-const { generarReportePdf, generarReporteExcel, validarRango } = await import('../reportes.js');
+const {
+  generarReportePdf,
+  generarReporteExcel,
+  validarRango,
+  anchoTextoHelvetica,
+  dividirTextoAncho
+} = await import('../reportes.js');
 
 after(async () => {
   await db.close();
@@ -138,6 +144,22 @@ test('genera un Excel con hojas y datos del rango', async () => {
   const inventario = archivos.get('xl/worksheets/sheet2.xml');
   assert.ok(inventario.includes('REP-1'));
   assert.ok(inventario.includes('SINMOV'));
+});
+
+test('el texto del PDF se ajusta al ancho de su columna y no invade la siguiente', () => {
+  const codigo = 'MKCO-BONOCASINO-01';
+  assert.ok(anchoTextoHelvetica(codigo, 8) <= 102 - 6);
+
+  const lineas = dividirTextoAncho(
+    'CAJA ROJA ESCARAPELAS VACIAS CON LOGO',
+    120 - 6,
+    8,
+    2
+  );
+  assert.ok(lineas.length <= 2);
+  for (const linea of lineas) {
+    assert.ok(anchoTextoHelvetica(linea, 8) <= 120 - 6);
+  }
 });
 
 test('valida el formato y el orden de las fechas', () => {

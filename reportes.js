@@ -322,42 +322,92 @@ function aTextoPdf(valor) {
     .replace(/\)/g, '\\)');
 }
 
-function dividirTexto(valor, maximo, limite = 3) {
+// Anchos aproximados de Helvetica (unidades de 1/1000 em). Sirven para
+// recortar el texto según el ancho real de cada columna y evitar que una
+// celda se monte sobre la siguiente.
+const ANCHOS_HELVETICA = {
+  ' ': 278, '!': 278, '"': 355, '#': 556, '$': 556, '%': 889, '&': 667,
+  "'": 191, '(': 333, ')': 333, '*': 389, '+': 584, ',': 278, '-': 333,
+  '.': 278, '/': 278, ':': 278, ';': 278, '<': 584, '=': 584, '>': 584,
+  '?': 556, '@': 1015,
+  A: 667, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722,
+  I: 278, J: 500, K: 667, L: 556, M: 833, N: 722, O: 778, P: 667,
+  Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667,
+  Y: 667, Z: 611,
+  '[': 278, '\\': 278, ']': 278, '^': 469, '_': 556, '`': 333,
+  a: 556, b: 556, c: 500, d: 556, e: 556, f: 278, g: 556, h: 556,
+  i: 222, j: 222, k: 500, l: 222, m: 833, n: 556, o: 556, p: 556,
+  q: 556, r: 333, s: 500, t: 278, u: 556, v: 500, w: 722, x: 500,
+  y: 500, z: 500,
+  '{': 334, '|': 260, '}': 334, '~': 584
+};
+
+export function anchoTextoHelvetica(valor, tamaño = 8) {
+  let ancho = 0;
+  for (const caracter of String(valor ?? '')) {
+    ancho += (ANCHOS_HELVETICA[caracter] || 556) * tamaño / 1000;
+  }
+  // Margen de seguridad para texto en mayúsculas y negritas.
+  return ancho * 1.03;
+}
+
+function recortarConPuntos(valor, anchoMaximo, tamaño) {
+  const puntos = '...';
+  if (anchoTextoHelvetica(valor, tamaño) <= anchoMaximo) return valor;
+
+  let recorte = String(valor ?? '');
+  while (recorte && anchoTextoHelvetica(`${recorte}${puntos}`, tamaño) > anchoMaximo) {
+    recorte = recorte.slice(0, -1);
+  }
+  return `${recorte}${puntos}`;
+}
+
+export function dividirTextoAncho(valor, anchoMaximo, tamaño, limite = 3) {
   const palabras = String(valor ?? '').trim().split(/\s+/).filter(Boolean);
   const lineas = [];
   let linea = '';
 
-  for (const palabraOriginal of palabras) {
-    let palabra = palabraOriginal;
-
-    while (palabra.length > maximo) {
+  const agregarPalabra = palabra => {
+    let resto = palabra;
+    while (resto && anchoTextoHelvetica(resto, tamaño) > anchoMaximo) {
       if (linea) {
         lineas.push(linea);
         linea = '';
       }
-      lineas.push(palabra.slice(0, maximo));
-      palabra = palabra.slice(maximo);
+
+      let corte = '';
+      for (const caracter of resto) {
+        if (corte && anchoTextoHelvetica(`${corte}${caracter}`, tamaño) > anchoMaximo) break;
+        corte += caracter;
+      }
+      // Si ni un carácter cabe, lo dejamos solo para no entrar en bucle.
+      if (!corte) corte = resto[0];
+      lineas.push(corte);
+      resto = resto.slice(corte.length);
     }
 
+    if (!resto) return;
     if (!linea) {
-      linea = palabra;
-    } else if (`${linea} ${palabra}`.length <= maximo) {
-      linea += ` ${palabra}`;
+      linea = resto;
+    } else if (anchoTextoHelvetica(`${linea} ${resto}`, tamaño) <= anchoMaximo) {
+      linea += ` ${resto}`;
     } else {
       lineas.push(linea);
-      linea = palabra;
+      linea = resto;
     }
-  }
+  };
 
+  for (const palabra of palabras) agregarPalabra(palabra);
   if (linea) lineas.push(linea);
   if (!lineas.length) lineas.push('');
 
   if (lineas.length > limite) {
     const recortadas = lineas.slice(0, limite);
-    const ultima = recortadas[limite - 1];
-    recortadas[limite - 1] = ultima.length >= maximo
-      ? `${ultima.slice(0, maximo - 3)}...`
-      : `${ultima}...`.slice(0, maximo);
+    recortadas[limite - 1] = recortarConPuntos(
+      recortadas[limite - 1],
+      anchoMaximo,
+      tamaño
+    );
     return recortadas;
   }
 
@@ -484,7 +534,7 @@ class Pdf {
       const texto = esObjeto ? valor.texto : valor;
       const color = esObjeto ? valor.color : undefined;
       const lineas = columna.caracteres
-        ? dividirTexto(texto, columna.caracteres, columna.lineas || 3)
+        ? dividirTextoAncho(texto, columna.ancho - 6, 8, columna.lineas || 3)
         : [String(texto ?? '')];
       return { lineas, color };
     });
@@ -842,8 +892,8 @@ const columnasTipo = [
 ];
 
 const columnasDestacados = [
-  { titulo: 'Codigo', x: MARGEN, ancho: 70, caracteres: 14 },
-  { titulo: 'Articulo', x: MARGEN + 70, ancho: 210, caracteres: 44, lineas: 2 },
+  { titulo: 'Codigo', x: MARGEN, ancho: 102, caracteres: 18, lineas: 2 },
+  { titulo: 'Articulo', x: MARGEN + 102, ancho: 178, caracteres: 40, lineas: 2 },
   { titulo: 'Movs.', x: MARGEN + 280, ancho: 50, alinear: 'derecha' },
   { titulo: 'Entradas', x: MARGEN + 330, ancho: 55, alinear: 'derecha' },
   { titulo: 'Salidas', x: MARGEN + 385, ancho: 55, alinear: 'derecha' },
@@ -852,17 +902,17 @@ const columnasDestacados = [
 ];
 
 const columnasInventario = [
-  { titulo: 'Codigo', x: MARGEN, ancho: 64, caracteres: 13, lineas: 2 },
-  { titulo: 'Articulo', x: MARGEN + 64, ancho: 122, caracteres: 26, lineas: 2 },
-  { titulo: 'Categoria', x: MARGEN + 186, ancho: 62, caracteres: 13, lineas: 1 },
-  { titulo: 'Tipo', x: MARGEN + 248, ancho: 52, caracteres: 11, lineas: 1 },
-  { titulo: 'Talla', x: MARGEN + 300, ancho: 34, caracteres: 7, lineas: 1 },
-  { titulo: 'Inic.', x: MARGEN + 334, ancho: 32, alinear: 'derecha' },
-  { titulo: 'Ent.', x: MARGEN + 366, ancho: 32, alinear: 'derecha' },
-  { titulo: 'Sal.', x: MARGEN + 398, ancho: 32, alinear: 'derecha' },
-  { titulo: 'Aju.', x: MARGEN + 430, ancho: 34, alinear: 'derecha' },
-  { titulo: 'Final', x: MARGEN + 464, ancho: 38, alinear: 'derecha' },
-  { titulo: 'Dif.', x: MARGEN + 502, ancho: 38, alinear: 'derecha' }
+  { titulo: 'Codigo', x: MARGEN, ancho: 102, caracteres: 18, lineas: 2 },
+  { titulo: 'Articulo', x: MARGEN + 102, ancho: 120, caracteres: 26, lineas: 2 },
+  { titulo: 'Categoria', x: MARGEN + 222, ancho: 56, caracteres: 11, lineas: 1 },
+  { titulo: 'Tipo', x: MARGEN + 278, ancho: 46, caracteres: 8, lineas: 1 },
+  { titulo: 'Talla', x: MARGEN + 324, ancho: 36, caracteres: 7, lineas: 1 },
+  { titulo: 'Inic.', x: MARGEN + 360, ancho: 28, alinear: 'derecha' },
+  { titulo: 'Ent.', x: MARGEN + 388, ancho: 28, alinear: 'derecha' },
+  { titulo: 'Sal.', x: MARGEN + 416, ancho: 28, alinear: 'derecha' },
+  { titulo: 'Aju.', x: MARGEN + 444, ancho: 30, alinear: 'derecha' },
+  { titulo: 'Final', x: MARGEN + 474, ancho: 34, alinear: 'derecha' },
+  { titulo: 'Dif.', x: MARGEN + 508, ancho: 32, alinear: 'derecha' }
 ];
 
 const columnasMovimientos = [
