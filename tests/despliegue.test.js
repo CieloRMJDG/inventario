@@ -26,6 +26,14 @@ test('la creación del esquema PostgreSQL se serializa entre instancias', () => 
   assert.match(codigo, /await cliente\.query\('COMMIT'\)/);
 });
 
+test('el endpoint de reportes normaliza el formato y ofrece PDF o Excel', () => {
+  const servidor = leer('server.js');
+  assert.match(servidor, /searchParams\.get\('formato'\) \|\| 'pdf'\)\.toLowerCase\(\)/);
+  assert.match(servidor, /formato === 'excel'/);
+  assert.match(servidor, /generarReporteExcel/);
+  assert.match(servidor, /spreadsheetml\.sheet/);
+});
+
 test('la copia de Google Sheets usa Apps Script con secreto y reescritura completa', () => {
   const appsScript = leer('google-sheets', 'Codigo.gs');
   const sincronizacion = leer('hoja-google.js');

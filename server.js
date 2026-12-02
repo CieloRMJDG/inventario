@@ -241,7 +241,7 @@ export async function manejarSolicitud(solicitud, respuesta) {
     }
 
     if (solicitud.method === 'GET' && ruta === '/api/reportes') {
-      const formato = (url.searchParams.get('formato') || 'pdf').toLower();
+      const formato = (url.searchParams.get('formato') || 'pdf').toLowerCase();
       const desde = url.searchParams.get('desde');
       const hasta = url.searchParams.get('hasta');
       const nombreUsuario = usuario.nombre;
